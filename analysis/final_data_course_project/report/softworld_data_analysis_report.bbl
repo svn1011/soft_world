@@ -1,0 +1,80 @@
+\begin{thebibliography}{10}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Breusch and Pagan(1979)]{breusch1979}
+Trevor~S. Breusch and Adrian~R. Pagan.
+\newblock A simple test for heteroscedasticity and random coefficient
+  variation.
+\newblock \emph{Econometrica}, 47\penalty0 (5):\penalty0 1287--1294, 1979.
+\newblock \doi{10.2307/1911963}.
+
+\bibitem[Ferguson et~al.(2024)Ferguson, Rucker, and Webster]{ferguson2024}
+James~M. Ferguson, D.~Caleb Rucker, and Robert J.~III Webster.
+\newblock Unified shape and external load state estimation for continuum
+  robots.
+\newblock \emph{IEEE Transactions on Robotics}, 40:\penalty0 1813--1827, 2024.
+\newblock \doi{10.1109/TRO.2024.3360950}.
+
+\bibitem[Holm(1979)]{holm1979}
+Sture Holm.
+\newblock A simple sequentially rejective multiple test procedure.
+\newblock \emph{Scandinavian Journal of Statistics}, 6\penalty0 (2):\penalty0
+  65--70, 1979.
+\newblock \doi{10.2307/4615733}.
+
+\bibitem[Lakens(2017)]{lakens2017}
+Dani{"e}l Lakens.
+\newblock Equivalence tests: A practical primer for $t$ tests, correlations,
+  and meta-analyses.
+\newblock \emph{Social Psychological and Personality Science}, 8\penalty0
+  (4):\penalty0 355--362, 2017.
+\newblock \doi{10.1177/1948550617697177}.
+
+\bibitem[Rucker and Webster(2011)]{rucker2011}
+D.~Caleb Rucker and Robert J.~III Webster.
+\newblock Statics and dynamics of continuum robots with general tendon routing
+  and external loading.
+\newblock \emph{IEEE Transactions on Robotics}, 27\penalty0 (6):\penalty0
+  1033--1044, 2011.
+\newblock \doi{10.1109/TRO.2011.2160469}.
+
+\bibitem[Russo et~al.(2023)Russo, Sadati, Dong, Mohammad, Walker, Bergeles, Xu,
+  and Axinte]{russo2023}
+Marco Russo, Seyed Mohammad~Hadi Sadati, Xianbo Dong, Aamir Mohammad, Ian~D.
+  Walker, Christos Bergeles, Kai Xu, and Dragos~A. Axinte.
+\newblock Continuum robots: An overview.
+\newblock \emph{Advanced Intelligent Systems}, 5\penalty0 (5):\penalty0
+  2200367, 2023.
+\newblock \doi{10.1002/aisy.202200367}.
+
+\bibitem[Shapiro and Wilk(1965)]{shapiro1965}
+Samuel~S. Shapiro and Martin~B. Wilk.
+\newblock An analysis of variance test for normality (complete samples).
+\newblock \emph{Biometrika}, 52\penalty0 (3/4):\penalty0 591--611, 1965.
+\newblock \doi{10.1093/biomet/52.3-4.591}.
+
+\bibitem[Webster and Jones(2010)]{webster2010}
+Robert J.~III Webster and Bryan~A. Jones.
+\newblock Design and kinematic modeling of constant curvature continuum robots:
+  A review.
+\newblock \emph{The International Journal of Robotics Research}, 29\penalty0
+  (13):\penalty0 1661--1683, 2010.
+\newblock \doi{10.1177/0278364910368147}.
+
+\bibitem[Wilcoxon(1945)]{wilcoxon1945}
+Frank Wilcoxon.
+\newblock Individual comparisons by ranking methods.
+\newblock \emph{Biometrics Bulletin}, 1\penalty0 (6):\penalty0 80--83, 1945.
+\newblock \doi{10.2307/3001968}.
+
+\bibitem[Yang and Wu(2022)]{yang2022}
+Haitao Yang and Wenbo Wu.
+\newblock A review: Machine learning for strain sensor-integrated soft robots.
+\newblock \emph{Frontiers in Electronic Materials}, 2:\penalty0 1000781, 2022.
+\newblock \doi{10.3389/femat.2022.1000781}.
+
+\end{thebibliography}

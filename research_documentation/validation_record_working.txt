@@ -690,3 +690,239 @@ Ten-second hold result:
 The immense-stiffness configuration is the accepted active tuning. It remained
 numerically stable for these bounded tests. The large drive gains are still a
 control approximation, not identified pneumatic pressure or rubber stiffness.
+
+2026-10-27 - COG-aware quasi-static quadruped crawl
+---------------------------------------------------
+The working quadruped simulator now publishes a 30-Hz mass-weighted COG from
+all disc and virtual-link rigid bodies on /quadruped/cog. It also publishes
+the four ordered distal foot-center positions on /quadruped/feet. A separate
+working controller evaluates the measured three-foot support triangle before
+each lift and publishes its selected leg, phase, signed support margin, COG,
+and support target on /quadruped/walk_state.
+
+Active safety logic:
+- lift gate: signed support margin >= -0.015 m
+- support-foot center height gate: <= 0.08 m
+- lift/swing recovery threshold: signed margin < -0.030 m
+- unsafe candidate timeout: 3.0 simulated seconds, followed by adaptive
+  reselection rather than a forced lift
+- manual standing and walking controllers must not run simultaneously
+
+Rejected development trial:
+Support-leg phi torque was biased as though it were direct vertical contact
+force. This moved the support geometry in the wrong direction because phi
+torque is implemented as a curvature-admittance command, not a normal-force
+command. The active shift preserves the standing torque and uses only a small
+bounded theta lean.
+
+Accepted bounded integration result:
+- duration: 2400 steps / 20 simulated seconds at 120 Hz
+- completed lift/swing/place/reload cycles: 5
+- unsafe support-gate bypasses: 0
+- final front-left bend: 89.302503 degrees
+- final front-right bend: 88.461377 degrees
+- final rear-left bend: 90.329667 degrees
+- final rear-right bend: 90.212632 degrees
+- final COG: x=0.134400, y=0.005882, z=0.073436 m
+- COG displacement from first feedback sample:
+  dx=+0.133264, dy=+0.005882, dz=-0.913767 m
+
+The large negative z displacement primarily records settling from the authored
+1.0-m initial height. The x displacement includes settling/contact coupling
+and is not an isolated locomotion-efficiency result. This test supports only a
+bounded quasi-static simulation crawl. It does not establish a dynamic gait,
+hardware stability, repeatability, terrain robustness, or calibrated energy
+performance.
+
+After the accepted run, the controller was hardened so an unsafe candidate is
+reselected after the shift timeout and so an adaptive leg change recomputes
+support geometry before the same 30-Hz command sample is published. These
+bookkeeping changes retain the accepted gait parameters and require the final
+post-build smoke checks recorded by the current build output.
+
+Final rebuilt-code regression:
+- installed controller and simulator copies matched the working source
+- duration: 2400 steps / 20 simulated seconds
+- six full reload-to-next-leg transitions completed
+- a seventh swing leg reached reload before bounded shutdown
+- forced support-gate bypasses observed in controller log: 0
+- recovery events observed in controller log: 0
+- Isaac Sim bounded exit: completed without Python exception or segmentation
+  fault
+
+This follow-up verifies the adaptive reselection/support-geometry bookkeeping
+change. The earlier run remains the source of the recorded final bend and COG
+values because stdout from this smoke run was used primarily for phase tracing.
+
+2026-10-27 - One-leg command-and-confirm gait sequencing
+---------------------------------------------------------
+The timer-driven gait was rejected after GUI observation showed that phase
+labels could advance before a leg had visibly completed the requested action.
+The simulator now publishes measured front-left, front-right, rear-left, and
+rear-right total bends on /quadruped/bends at the same 30-Hz rate as COG and
+foot feedback.
+
+The active walking controller changes only the selected leg command. Support
+legs retain their standing commands. Phase timers are minimum observation
+periods only. Transition requires five consecutive feedback samples confirming:
+- lift: measured bend within 8 degrees of 32.4 degrees and foot rise >= 3 mm
+- swing: measured bend within 8 degrees of 32.4 degrees and planar foot motion
+  >= 1 mm
+- place: measured bend within 8 degrees of 90 degrees and distal foot center
+  below the 0.08-m ground-contact threshold
+- reload: measured bend within 8 degrees of 90 degrees
+
+If an acknowledgement is absent, the controller holds the current command and
+prints measured bend, vertical foot displacement, and planar foot displacement.
+It does not advance merely because time elapsed. /quadruped/walk_state retains
+its original eight values and appends confirmation count, selected-leg bend,
+and selected-foot height.
+
+Development findings and corrections:
+1. The original multi-support-leg theta shift moved the support geometry in the
+   wrong direction and was removed. Shift is now an observation/gating phase.
+2. A -30 to -50 mm in-motion margin threshold interrupted a physically
+   confirmed lift before swing. The staged compliant-model gate is now -40 mm
+   before lift and -100 mm for emergency in-motion replacement. These are not
+   rigid-body stability standards and require future reduction.
+3. Placement initially oscillated between approximately 33 and 91 degrees.
+   Bend-loop integral memory from the low-bend lift command was identified and
+   is now reset when requested equilibrium changes by more than 1 degree.
+4. Placement originally required the foot to return to its obsolete pre-lift
+   world height even after body translation. It now uses the same absolute
+   ground-contact height criterion as support-foot validation.
+
+Final bounded installed-code check:
+- duration: 1800 steps / 15 simulated seconds at 120 Hz
+- selected first leg: front-left
+- confirmed phases: shift, lift, swing, place, reload
+- next selected leg: rear-left
+- second lift was still awaiting physical confirmation at bounded shutdown
+- false timer-based advancement observed: none
+- Python exception or Isaac Sim segmentation fault: none
+
+This is evidence for one complete feedback-confirmed leg sequence. It is not
+evidence that the quadruped yet performs continuous walking. The next research
+step is to obtain repeatable confirmation for every leg and only then develop
+a repeatable four-leg gait cycle with a tighter stability margin.
+
+2026-10-27 - Isaac-example-informed slow sequential crawl
+----------------------------------------------------------
+The installed Isaac Sim interactive quadruped example and Spot policy wrapper
+were inspected. The example runs control from every physics callback; its
+policy observation includes body velocity/orientation information, joint
+states, and the previous action. Its learned rigid-joint policy was not copied
+because the working robot has compliant constant-curvature torque-admittance
+legs rather than revolute-joint legs.
+
+The transferable architecture was adapted as follows:
+- only the selected leg changes command; three support legs hold 0.50 N*m
+- lift/unload torque uses a zero-slope cubic ramp over 3.0 simulated seconds
+- swing theta uses the same ramp over 2.5 simulated seconds
+- placement torque uses the same ramp over 3.0 simulated seconds, followed by
+  at least a 1.0-second reload confirmation hold
+- filtered COG velocity is estimated at 30 Hz with filter gain 0.15
+- acknowledgement requires planar COG speed <= 0.08 m/s
+- ten consecutive feedback samples are required instead of five
+- /quadruped/walk_state appends COG speed and the selected-leg command
+
+Bounded installed-code result:
+- duration: 3600 steps / 30 simulated seconds at 120 Hz
+- complete front-right sequence: shift, lift, swing, place, reload
+- complete rear-left sequence: shift, lift, swing, place, reload
+- next action reached: rear-right lift
+- timer-only phase advances observed: none
+- Isaac Sim exit code: 0
+- Python exception or segmentation fault: none
+
+This is evidence for slow feedback-confirmed sequential leg actuation. It is
+not evidence for a completed repeatable four-leg walking cycle, dynamic gait
+stability, hardware performance, or terrain robustness.
+
+2026-10-27 - Hard-rate-limited slow-motion leg actuation
+---------------------------------------------------------
+GUI observation showed that the 3-second lift still unloaded a compliant leg
+too quickly. The 0.18 N*m target also changed equilibrium bend from 90 degrees
+to 32.4 degrees, allowing the limb to spring nearly straight and destabilize
+the body. The active controller therefore makes two independent corrections:
+
+- lift equilibrium: 0.30 N*m / 54 degrees
+- lift/unload S-curve duration: 12.0 simulated seconds
+- swing S-curve duration: 6.0 simulated seconds
+- placement S-curve duration: 12.0 simulated seconds
+- hard post-trajectory torque rate: 0.020 N*m/s
+- hard post-trajectory theta rate: 0.20 degrees/s
+
+The post-trajectory limiter is stateful and uses simulation timestamps. It is
+independent of gait phases, so a callback delay or phase transition cannot
+create a large target step. The torque limit corresponds to at most 3.6
+degrees/s change in the modeled 180 degrees-per-N*m bend equilibrium.
+
+Bounded installed-code result:
+- duration: 7200 steps / 60 simulated seconds at 120 Hz
+- front-right: shift, lift, swing, place, and reload confirmed
+- front-left: shift, lift, and swing confirmed; placement began
+- reduced 54-degree lift target still met bend and foot-clearance confirmation
+- timer-only phase advances observed: none
+- Isaac Sim exit code: 0
+- Python exception or segmentation fault: none
+
+This test verifies command-rate enforcement and feedback-confirmed sequencing
+in headless simulation. Visual slow-motion quality and resistance to sitting
+must still be confirmed in the interactive GUI, followed by a complete
+repeatable four-leg cycle.
+
+2026-11-02 - Continuum-foot trajectory and single-publisher gait validation
+--------------------------------------------------------------------------
+The Godage, Nanayakkara, and Caldwell continuum-limb locomotion paper and the
+two supplied walking videos were reviewed as research references. The adopted
+structure is discontinuous/static walking: move the projected COG toward the
+three-foot support region, then command one smooth lift--advance--lower foot
+sequence. The paper's rigid/inverse-dynamics equations were not copied or
+claimed as validated for this discrete torque-admittance simulator.
+
+Implementation changes:
+- /quadruped/leg_bases publishes four measured Disc_00 xyz + wxyz poses
+- the controller calibrates loaded-pose constant-curvature IK after settling
+- active COG shift is smoothly limited to 0.012 m
+- stance IK corrections are bounded to +/-0.020 N*m and +/-0.20 degrees
+- desired lift/swing/place foot points and errors are included in the
+  20-field /quadruped/walk_state message
+- swing motion uses the proven local channels: slow phi unload/load and a
+  bounded theta sweep, with Cartesian feedback gating every transition
+- lift/place ramps are 20 s; swing is 6 s
+- torque/theta hard rates remain 0.020 N*m/s and 0.20 degrees/s
+- lift torque is 0.10 N*m (18-degree command equilibrium)
+- below or at 0.40 N*m, airborne-leg PI load compensation is disabled and its
+  integral is cleared; support legs retain load compensation
+
+Rejected/diagnostic trials:
+- the first active COG shift used the wrong contact-reaction sign and moved
+  the COG away from the support centroid; the measured-response sign was fixed
+- unbounded absolute analytical IK produced about 0.18 m lateral foot
+  divergence under mounted load and was replaced by a bounded local inverse
+- calibration during the initial falling/standing transient produced invalid
+  large biases; calibration now waits for settled bends and a quiet body
+- applying weight-bearing PI compensation to the unloaded leg caused repeated
+  approximately 54-to-90-degree bounce; loaded/unloaded regimes are now split
+
+Critical process-control finding:
+- pgrep found two real walking controllers: the current process and a stale
+  process launched on 2026-10-22
+- the stale process published the obsolete 9-field state and conflicting leg
+  commands while the current controller published 20 fields
+- only the stale controller and its parent shell were terminated
+- a subsequent live topic sample contained one 20-field message
+
+Final bounded installed-code result:
+- simulator: 12,000 steps at 120 Hz; normal Isaac Sim shutdown
+- current controller completed front-left lift, swing, place, and reload
+- it adaptively selected front-right and entered its lift before shutdown
+- no Python exception or Isaac Sim segmentation fault
+- compilation, git diff whitespace check, and colcon build: PASS
+
+This validates one complete feedback-gated leg sequence with a single command
+publisher. It does not establish a repeatable four-leg cycle, dynamic walking,
+energy optimality, hardware behavior, or robustness over terrain/contact
+conditions. Future trials must record `pgrep -af
+control_quadraped_walk_working.py` before collecting gait data.

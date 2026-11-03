@@ -23,14 +23,15 @@
 \contentsline {subsection}{\numberline {12.1}Method and metrics}{13}{subsection.12.1}%
 \contentsline {section}{\numberline {13}Third objective: three-module hanging snake}{14}{section.13}%
 \contentsline {subsection}{\numberline {13.1}Hybrid control of the 12-disc quadruped}{16}{subsection.13.1}%
-\contentsline {section}{\numberline {14}Known limitations and rejected approaches}{17}{section.14}%
-\contentsline {section}{\numberline {15}Reproducible operation and asset handling}{18}{section.15}%
-\contentsline {subsection}{\numberline {15.1}Environment}{18}{subsection.15.1}%
-\contentsline {subsection}{\numberline {15.2}RViz and safe operation}{19}{subsection.15.2}%
-\contentsline {subsection}{\numberline {15.3}USD generation, portability, and version control}{19}{subsection.15.3}%
-\contentsline {section}{\numberline {16}Recommended next research experiments}{20}{section.16}%
-\contentsline {section}{\numberline {17}Conclusion}{20}{section.17}%
-\contentsline {subsection}{\numberline {17.1}Research progress presentation}{21}{subsection.17.1}%
-\contentsline {section}{\numberline {A}Active file map}{21}{appendix.A}%
-\contentsline {section}{\numberline {B}Retained numerical excerpts}{23}{appendix.B}%
-\contentsline {section}{\numberline {C}Suggested experiment-record template}{23}{appendix.C}%
+\contentsline {subsection}{\numberline {13.2}COG-aware quasi-static quadruped crawl}{17}{subsection.13.2}%
+\contentsline {section}{\numberline {14}Known limitations and rejected approaches}{20}{section.14}%
+\contentsline {section}{\numberline {15}Reproducible operation and asset handling}{20}{section.15}%
+\contentsline {subsection}{\numberline {15.1}Environment}{20}{subsection.15.1}%
+\contentsline {subsection}{\numberline {15.2}RViz and safe operation}{21}{subsection.15.2}%
+\contentsline {subsection}{\numberline {15.3}USD generation, portability, and version control}{22}{subsection.15.3}%
+\contentsline {section}{\numberline {16}Recommended next research experiments}{22}{section.16}%
+\contentsline {section}{\numberline {17}Conclusion}{23}{section.17}%
+\contentsline {subsection}{\numberline {17.1}Research progress presentation}{23}{subsection.17.1}%
+\contentsline {section}{\numberline {A}Active file map}{24}{appendix.A}%
+\contentsline {section}{\numberline {B}Retained numerical excerpts}{25}{appendix.B}%
+\contentsline {section}{\numberline {C}Suggested experiment-record template}{26}{appendix.C}%

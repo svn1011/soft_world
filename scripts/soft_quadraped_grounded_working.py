@@ -21,7 +21,7 @@ from omni.physx import get_physx_interface
 from pxr import Gf, PhysxSchema, Sdf, UsdGeom, UsdPhysics
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import Float64
+from std_msgs.msg import Float64, Float64MultiArray
 
 
 JOINT_COUNT_PER_LIMB = 11
@@ -53,6 +53,7 @@ LIMB_NAMES = {
     "rear_left": "RearLeft",
     "rear_right": "RearRight",
 }
+LEG_NAMES = ("front_left", "front_right", "rear_left", "rear_right")
 
 ROBOT_PATH = "/World/SoftQuadruped"
 ATTACHMENTS_PATH = f"{ROBOT_PATH}/Attachments"
@@ -73,6 +74,10 @@ RENDER_FREQUENCY_HZ = 60.0
 RENDER_EVERY_N_PHYSICS_STEPS = max(
     1, int(round(PHYSICS_FREQUENCY_HZ / RENDER_FREQUENCY_HZ))
 )
+STATE_FEEDBACK_FREQUENCY_HZ = 30.0
+STATE_FEEDBACK_STEP_INTERVAL = max(
+    1, int(round(PHYSICS_FREQUENCY_HZ / STATE_FEEDBACK_FREQUENCY_HZ))
+)
 SOLVER_POSITION_ITERATIONS = 24
 SOLVER_VELOCITY_ITERATIONS = 6
 BODY_LINEAR_DAMPING = 5.0
@@ -87,6 +92,12 @@ BEND_FEEDBACK_INTEGRAL_GAIN_PER_SECOND = 4.0
 MAX_BEND_COMPENSATION_DEGREES = 90.0
 MAX_COMPENSATED_TOTAL_BEND_DEGREES = 250.0
 BEND_MEASUREMENT_FILTER_SECONDS = 0.015
+# Below this command the walking controller is deliberately unloading a leg.
+# Load compensation is inappropriate in that regime: it interprets the
+# expected loss of ground-load bend as an error and can drive a repeated
+# 54-to-90-degree bounce.  Directly tracking the constant-curvature target
+# gives the airborne leg a single, damped equilibrium instead.
+UNLOADED_COMPENSATION_MAX_TORQUE = 0.40
 
 
 def quaternion_multiply(left, right):
@@ -134,12 +145,28 @@ def measured_signed_roll_bend_degrees(disk_view):
 class QuadrupedHybridSubscriber(Node):
     """Apply compensated phi-torque and held theta targets to five limbs."""
 
-    def __init__(self, stage, limb_paths, disk_views):
+    def __init__(self, stage, limb_paths, disk_views, rigid_body_views):
         super().__init__("soft_quadruped_hybrid_subscriber")
         self._drive_targets = {name: [] for name in limb_paths}
         self._disk_views = disk_views
+        self._rigid_body_views = rigid_body_views
         self._filtered_bends = {name: 0.0 for name in limb_paths}
         self._integral_compensation = {name: 0.0 for name in limb_paths}
+        self._last_requested_bends = {name: None for name in limb_paths}
+        self._initial_cog = None
+        self._last_cog = None
+        self._cog_publisher = self.create_publisher(
+            Float64MultiArray, "/quadruped/cog", 10
+        )
+        self._feet_publisher = self.create_publisher(
+            Float64MultiArray, "/quadruped/feet", 10
+        )
+        self._bends_publisher = self.create_publisher(
+            Float64MultiArray, "/quadruped/bends", 10
+        )
+        self._leg_bases_publisher = self.create_publisher(
+            Float64MultiArray, "/quadruped/leg_bases", 10
+        )
 
         for limb_name, limb_path in limb_paths.items():
             self._subscribe_joint(
@@ -233,7 +260,23 @@ class QuadrupedHybridSubscriber(Node):
                 / MAX_ABS_TORQUE
                 * MAX_TOTAL_TORQUE_MODE_BEND_DEGREES
             )
-            if limb_name == "body":
+            previous_requested_bend = self._last_requested_bends[limb_name]
+            if (
+                previous_requested_bend is None
+                or abs(requested_total_bend - previous_requested_bend) > 1.0
+            ):
+                # Do not carry integral compensation from a substantially
+                # different gait phase into the next equilibrium command.
+                self._integral_compensation[limb_name] = 0.0
+            self._last_requested_bends[limb_name] = requested_total_bend
+            unloaded_leg = (
+                limb_name != "body"
+                and abs(float(drive_targets[0][1][0]))
+                <= UNLOADED_COMPENSATION_MAX_TORQUE
+            )
+            if limb_name == "body" or unloaded_leg:
+                if unloaded_leg:
+                    self._integral_compensation[limb_name] = 0.0
                 compensated_total_bend = requested_total_bend
             else:
                 measured_bend = measured_signed_roll_bend_degrees(
@@ -267,6 +310,69 @@ class QuadrupedHybridSubscriber(Node):
 
             for _, _, roll_target, _, bend_share in drive_targets:
                 roll_target.Set(float(compensated_total_bend * bend_share))
+
+    def publish_state_feedback(self, simulation_time):
+        """Publish mass-weighted COG and ordered outer-foot positions."""
+        weighted_position = np.zeros(3, dtype=np.float64)
+        total_mass = 0.0
+        for rigid_body_view in self._rigid_body_views:
+            positions, _ = rigid_body_view.get_world_poses()
+            masses = rigid_body_view.get_masses()
+            positions = np.asarray(positions, dtype=np.float64)
+            masses = np.asarray(masses, dtype=np.float64).reshape(-1)
+            valid = np.isfinite(masses) & (masses > 0.0)
+            if np.any(valid):
+                weighted_position += np.sum(
+                    positions[valid] * masses[valid, np.newaxis], axis=0
+                )
+                total_mass += float(np.sum(masses[valid]))
+        if total_mass <= 0.0:
+            return
+
+        cog = weighted_position / total_mass
+        if self._initial_cog is None:
+            self._initial_cog = cog.copy()
+        self._last_cog = cog.copy()
+        cog_message = Float64MultiArray()
+        cog_message.data = [float(simulation_time), *cog.tolist()]
+        self._cog_publisher.publish(cog_message)
+
+        feet_message = Float64MultiArray()
+        feet_message.data = [float(simulation_time)]
+        for limb_name in LEG_NAMES:
+            positions, _ = self._disk_views[limb_name].get_world_poses()
+            # Disk_11 is the distal ground-contact end in the 12-disc limb.
+            feet_message.data.extend(
+                np.asarray(positions[-1], dtype=np.float64).tolist()
+            )
+        self._feet_publisher.publish(feet_message)
+
+        bends_message = Float64MultiArray()
+        bends_message.data = [float(simulation_time)]
+        for limb_name in LEG_NAMES:
+            bends_message.data.append(
+                measured_signed_roll_bend_degrees(
+                    self._disk_views[limb_name]
+                )
+            )
+        self._bends_publisher.publish(bends_message)
+
+        # Publish each body-attached Disk_00 pose so the walking controller
+        # can express a desired world-space foot point in the measured local
+        # leg frame before applying constant-curvature inverse kinematics.
+        bases_message = Float64MultiArray()
+        bases_message.data = [float(simulation_time)]
+        for limb_name in LEG_NAMES:
+            positions, orientations = self._disk_views[
+                limb_name
+            ].get_world_poses()
+            bases_message.data.extend(
+                np.asarray(positions[0], dtype=np.float64).tolist()
+            )
+            bases_message.data.extend(
+                np.asarray(orientations[0], dtype=np.float64).tolist()
+            )
+        self._leg_bases_publisher.publish(bases_message)
 
 
 def get_soft_limb_usd_path():
@@ -572,7 +678,10 @@ def main():
     if started_rclpy:
         rclpy.init()
     hybrid_subscriber = QuadrupedHybridSubscriber(
-        world.stage, limb_paths, disk_views
+        world.stage,
+        limb_paths,
+        disk_views,
+        [*disk_views.values(), *virtual_link_views],
     )
     physx_interface = get_physx_interface()
 
@@ -640,6 +749,10 @@ def main():
             world.step(render=False)
             physx_interface.update_transformations(False, True, True)
             simulation_steps += 1
+            if simulation_steps % STATE_FEEDBACK_STEP_INTERVAL == 0:
+                hybrid_subscriber.publish_state_feedback(
+                    simulation_steps / PHYSICS_FREQUENCY_HZ
+                )
         if (
             not HEADLESS
             and simulation_steps % RENDER_EVERY_N_PHYSICS_STEPS == 0
@@ -652,6 +765,23 @@ def main():
         for limb_name in ("front_left", "front_right", "rear_left", "rear_right"):
             bend = measured_signed_roll_bend_degrees(disk_views[limb_name])
             print(f"FINAL_BEND {limb_name}={bend:.6f} degrees")
+        if (
+            hybrid_subscriber._initial_cog is not None
+            and hybrid_subscriber._last_cog is not None
+        ):
+            initial_cog = hybrid_subscriber._initial_cog
+            final_cog = hybrid_subscriber._last_cog
+            displacement = final_cog - initial_cog
+            print(
+                "FINAL_COG "
+                f"x={final_cog[0]:.6f} y={final_cog[1]:.6f} "
+                f"z={final_cog[2]:.6f} meters"
+            )
+            print(
+                "COG_DISPLACEMENT "
+                f"dx={displacement[0]:.6f} dy={displacement[1]:.6f} "
+                f"dz={displacement[2]:.6f} meters"
+            )
 
     hybrid_subscriber.destroy_node()
     if started_rclpy:

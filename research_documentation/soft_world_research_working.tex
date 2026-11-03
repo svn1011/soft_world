@@ -965,14 +965,159 @@ flow, hysteresis, or measured membrane properties.
 A 240-step headless startup test and a 1600-step headless live-command test
 completed. The latter applied 0.1~N\,m and 5\degrees{} to the front-left limb.
 No missing prim, invalid joint, fixed-attachment, ROS publisher, segmentation
-fault, or PhysX startup failure occurred. These checks establish software
-integration and command delivery only; measured bend tracking, contact
-stability, gait behavior, and physical torque calibration remain open tests.
+fault, or PhysX startup failure occurred. Those two early checks established
+software integration and command delivery only; the later standing-bend and
+COG-aware crawl tests below provide the corresponding bounded motion results.
+Broad contact stability and physical torque calibration remain open tests.
 The source diff against the preserved old simulator contains only the hybrid
 control constants, subscriber/controller implementation, and corresponding
 status text. This guards against unintended geometry or physics changes. The
 previous vertical-stance and 0.021~m flat-layout trials are rejected development
 iterations and are not part of the active configuration.
+
+\subsection{COG-aware quasi-static quadruped crawl}
+The simulator now exposes the state needed to gate each leg lift using the
+current support geometry. For rigid bodies $b=1,\ldots,B$, with measured world
+positions $\mathbf{r}_b$ and authored masses $m_b$, the whole-robot center of
+gravity is computed at 30~Hz as
+\begin{equation}
+ \mathbf{r}_G=\frac{\sum_{b=1}^{B}m_b\mathbf{r}_b}
+                    {\sum_{b=1}^{B}m_b}.
+ \label{eq:quadruped_cog}
+\end{equation}
+All disc and virtual-link rigid bodies are included. The distal center of
+Disc~11 from each leg supplies the corresponding foot point. These values are
+published on \texttt{/quadruped/cog} and \texttt{/quadruped/feet}, respectively,
+with simulation timestamps. A third topic, \texttt{/quadruped/bends}, reports
+the measured total bend of each leg for closed-loop phase acknowledgement. A
+fourth topic, \texttt{/quadruped/leg\_bases}, contains the measured position and
+scalar-first quaternion of each body-attached Disc~00. It provides the moving
+local frame needed to compare a desired world-space foot point with the
+constant-curvature leg geometry.
+
+For a candidate swing leg, the other three measured foot projections form a
+support triangle. After counterclockwise ordering, the implemented signed
+static-stability margin is
+\begin{equation}
+ s=\min_e
+ \frac{\left[\left(\mathbf{p}_{e+1}-\mathbf{p}_e\right)\times
+ \left(\mathbf{p}_G-\mathbf{p}_e\right)\right]_z}
+ {\left\|\mathbf{p}_{e+1}-\mathbf{p}_e\right\|_2}.
+ \label{eq:quadruped_support_margin}
+\end{equation}
+Thus positive $s$ places the projected COG inside every edge of the triangle.
+This use of projected COG and the support polygon follows the classical static
+stability treatment of quadruped creeping gaits by McGhee and
+Frank~\cite{mcghee1968}. The active lift gate is $s\geq-0.040$~m and also
+requires all support-foot centers to be below 0.08~m. The negative 15~mm value
+is superseded; the active negative 40~mm value is an engineering tolerance for
+this compliant, discretized contact model. It
+is not a literature-standard stability margin and permits a small modeled
+boundary violation.
+
+The discontinuous/static walking structure was additionally informed by
+Godage, Nanayakkara, and Caldwell's continuum-limb quadruped
+study~\cite{godage2012}. Their experimental crawl coordinates body support and
+foot motion, while their model uses inverse position/velocity kinematics and a
+computed-torque plus PD formulation. The present implementation does not claim
+their inverse dynamics or pneumatic hardware model. It adopts the transferable
+principle that the projected COG should be moved into the three-foot support
+region before the fourth foot follows a smooth lift--advance--lower path. Their
+reported warning that excessive input can produce jumping is consistent with
+the rejected fast-unload trials in this simulation.
+
+The separate \path{control_quadraped_walk_working.py} controller first settles
+the robot and then evaluates all four possible support triangles. It selects
+the safest admissible next leg and advances through shift, lift, swing, place,
+reload, and recovery phases. The shift phase applies a smoothly ramped,
+12~mm-bounded common support-foot offset toward the measured support centroid.
+The resulting contact reaction moves the body/COG in the required direction.
+Loaded-pose constant-curvature inversion is calibrated only after all four
+legs settle near 90\degrees{}; analytical stance corrections are then limited
+to $\pm0.020$~N\,m and $\pm0.20\degrees{}$. Unbounded absolute analytical IK
+was rejected after it produced approximately 0.18~m lateral tip divergence in
+a mounted, load-bearing trial. If $s<-0.100$~m during lift or swing, the
+controller replaces the foot and recovers. A candidate that remains unsafe for
+20~s is replaced by the next safest candidate rather than being forced to lift.
+The diagnostic topic \texttt{/quadruped/walk\_state} records simulation time,
+selected leg and phase indices, signed margin, projected COG, and support
+target. The manual standing and crawl controllers must not publish
+simultaneously.
+
+The active controller uses command acknowledgement rather than elapsed time to
+advance. Only the selected leg receives a changed command. The installed Isaac
+Sim Spot example was inspected as a controller-architecture reference. It
+observes base linear and angular motion, projected gravity, joint state, and
+the previous action before applying a learned rigid-joint policy. The learned
+policy and its joint targets are not transferable to the continuum legs and
+were not copied. The applicable principles were retained: feedback at every
+control update, body-motion observation, and continuity from the preceding
+action. Accordingly, selected-leg torque and theta commands follow the cubic
+zero-slope interpolation
+\begin{equation}
+ q_c(t)=q_0+\left(q_f-q_0\right)\left(3u^2-2u^3\right),\qquad
+ u=\operatorname{clip}\!\left(\frac{t-t_0}{T},0,1\right),
+ \label{eq:quadruped_smoothstep}
+\end{equation}
+where $T$ is 20.0~s for lift/unload, 6.0~s for swing, and 20.0~s for
+placement; reload then adds a minimum 1.0~s confirmation hold. After this
+interpolation, a stateful limiter independently restricts torque-command rate
+to 0.020~N\,m/s and theta-command rate to 0.20\degrees{}/s. Thus a delayed
+callback or phase transition cannot bypass the slow-motion envelope. The
+selected leg uses a bounded empirical local inverse: phi torque controls slow
+unloading/loading and theta controls the forward sweep. The lift equilibrium
+is 0.10~N\,m (18\degrees{} on the command-admittance scale), but the
+0.020~N\,m/s limiter makes the 0.50-to-0.10~N\,m transition take approximately
+20~s. When an applied leg command is at or below 0.40~N\,m, the simulator
+clears that leg's PI integral and uses its direct equilibrium target. This
+separates the airborne and load-bearing regimes: the unloaded leg no longer
+interprets the expected loss of contact-induced bend as an error, while the
+three support legs retain load compensation. A first-order
+filter with gain 0.15 estimates planar COG
+velocity from successive COG samples. Ten consecutive 30~Hz samples must
+confirm a filtered planar COG speed no greater than 0.08~m/s and the requested
+foot geometry: at least 6~mm vertical clearance within a 0.20~m continuum-arc
+sanity bound for lift, at least 14~mm planar motion for swing, and return within
+6~mm of the recorded ground height for placement/reload. Minimum phase times
+only reject transient samples. If confirmation is absent, the command is held
+and the measured bend, foot displacement, Cartesian error, and COG speed are
+logged. The 20-field \texttt{/quadruped/walk\_state} message also includes the
+desired foot point and active COG-shift offset.
+
+A bounded 2400-step test at 120~Hz (20 simulated seconds) completed five
+lift/swing/place/reload cycles without bypassing the support gate. Final bends
+were 89.302503\degrees{}, 88.461377\degrees{}, 90.329667\degrees{}, and
+90.212632\degrees{} for front-left, front-right, rear-left, and rear-right.
+The final COG was $(0.134400,0.005882,0.073436)$~m and its reported displacement
+from the first feedback sample was
+$(+0.133264,+0.005882,-0.913767)$~m. The large vertical component primarily
+records settling from the authored 1.0~m initial height. The horizontal result
+also includes settling and contact transients, so it is an observed integration
+result rather than an isolated measure of gait effectiveness or energetic
+efficiency. Those results belong to the superseded timer-driven controller.
+In the active rate-limited slow-motion regression, 7200 steps (60 simulated
+seconds) confirmed a complete front-right shift/lift/swing/place/reload
+sequence. It then confirmed front-left lift and swing and entered placement
+before bounded shutdown. The
+installed simulator exited normally without a Python exception or segmentation
+fault, and no timer-only transition was observed. This establishes two
+sequential feedback-confirmed lift/swing motions, including one complete leg
+sequence. It does not yet establish a complete
+repeatable four-leg cycle, continuous dynamic walking, hardware performance, or
+a guarantee across all terrains and contact states.
+
+An additional 12,000-step installed-code run on November~2, 2026 identified an
+important experimental-control confound: a controller process launched on
+October~22 remained alive and simultaneously published the obsolete nine-field
+state format and leg commands. This duplicate explained why otherwise
+identical runs alternately ignored new torque targets. After terminating only
+the stale process, a live topic sample contained the expected 20 fields and the
+active controller completed front-left lift, swing, placement, and reload. It
+then selected front-right and entered lift before the bounded simulator exited
+normally. The result validates one complete sequential leg action under a
+single publisher; it does not yet establish a full four-leg gait cycle. Future
+trials must record the output of
+\texttt{pgrep -af control\_quadraped\_walk\_working.py} as a pre-run control.
 
 \section{Known limitations and rejected approaches}
 \begin{enumerate}
@@ -999,8 +1144,10 @@ to 1.0~N\,m through a maximum of 180\degrees{}. It is not raw torque
 control, a material constitutive model, or a hardware calibration; negative
 commands, payloads, disturbances, and arbitrary bending directions require
 separate validation. The two-physical-limb backup was not part of these tests.
-The quadruped has passed bounded startup and live-command integration checks,
-but not a measured bend-tracking, contact-stability, or locomotion regression.
+The quadruped has passed bounded standing bend tracking and a 20-second
+COG-gated quasi-static crawl integration. Dynamic gait stability, broad
+terrain/contact robustness, repeatability, and hardware locomotion remain
+unvalidated.
 \item The circular-path optimizer minimizes squared torque commands under the
 implemented kinematic map. It does not include rate-dependent damping loss,
 motor efficiency, electrical power, hysteresis, or material viscoelasticity.
@@ -1042,10 +1189,11 @@ working position parameters are phi=90\degrees{} and theta=0\degrees{};
 explicit experimental parameters are preferable.
 
 The repository-root note \path{Run Commands} was synchronized on
-October~22, 2026 with the active executable interfaces. It separates terminal
+October~27, 2026 with the active executable interfaces. It separates terminal
 blocks for the single module, the three-module manual controller, automatic
 18-channel voltage plotting, the minimum-energy circular path, and the
-12-disc hybrid quadruped. The quadruped instructions explicitly use zero
+12-disc hybrid quadruped, including separate manual-standing and COG-aware
+crawl controllers. The quadruped instructions explicitly use zero
 neutral theta, a net 180\degrees{} left-leg axial rotation, and a net
 360\degrees{} right-leg rotation after the additional 180\degrees{} turn. The
 note records positive torque on all four legs for the downward-bending standing
@@ -1177,6 +1325,18 @@ Technical Report DFVLR-FB 88-28, Deutsche Forschungs- und Versuchsanstalt
 f\"ur Luft- und Raumfahrt, 1988.
 \href{https://degenerateconic.com/uploads/2018/03/DFVLR_FB_88_28.pdf}
 {Report DFVLR-FB 88-28}.
+\bibitem{mcghee1968}
+R.~B. McGhee and A.~A. Frank,
+``On the stability properties of quadruped creeping gaits,''
+\emph{Mathematical Biosciences}, vol.~3, nos.~3--4, pp.~331--351, 1968.
+\href{https://doi.org/10.1016/0025-5564(68)90090-4}
+{doi:10.1016/0025-5564(68)90090-4}.
+\bibitem{godage2012}
+I.~S. Godage, T.~Nanayakkara, and D.~G. Caldwell,
+``Locomotion with continuum limbs,'' in \emph{2012 IEEE/RSJ International
+Conference on Intelligent Robots and Systems (IROS)}, 2012.
+\href{https://doi.org/10.1109/IROS.2012.6385810}
+{doi:10.1109/IROS.2012.6385810}.
 \bibitem{implementation}
 SoftWorld working repository: README, working Python implementation, and
 six-disc USD assets. Inspected September~15, 2026; working snapshot extends
@@ -1199,6 +1359,14 @@ and plots.\\
 snake launch.\\
 \path{launch/soft_3_circle_working.launch.py} & Three-module simulator and
 minimum-energy horizontal-circle controller launch.\\
+\path{launch/soft_quadraped_working.launch.py} & Working 12-disc quadruped
+simulator launch.\\
+\path{scripts/soft_quadraped_grounded_working.py} & Quadruped physics, hybrid
+drive feedback, mass-weighted COG, and foot-state publication.\\
+\path{scripts/control_quadraped_working.py} & Manual hybrid standing and limb
+command publisher.\\
+\path{scripts/control_quadraped_walk_working.py} & COG-gated quasi-static crawl,
+adaptive support selection, and gait diagnostics.\\
 \path{scripts/load_soft_3_working.py} & Three-module physics,
 control consumption, measurements, and 18-gauge publication.\\
 \path{scripts/control_soft_3_working.py} & Three independent

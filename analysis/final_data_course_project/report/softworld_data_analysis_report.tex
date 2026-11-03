@@ -1,0 +1,545 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,longtable,array,multirow}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage[round,authoryear]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{caption}
+
+\definecolor{aggie}{HTML}{500000}
+\definecolor{lightgray}{HTML}{F2F2F2}
+\hypersetup{
+  pdftitle={Statistical Analysis of SoftWorld Final Sensor Data},
+  pdfauthor={Student Name},
+  colorlinks=true,
+  linkcolor=aggie,
+  citecolor=aggie,
+  urlcolor=aggie
+}
+\captionsetup{font=small,labelfont=bf}
+\setlist{nosep}
+\pagestyle{fancy}
+\setlength{\headheight}{14pt}
+\fancyhf{}
+\fancyhead[L]{SoftWorld Data Analysis}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\degree}{\ensuremath{^{\circ}}}
+\newcommand{\pvalue}[1]{\ensuremath{p=#1}}
+
+\title{\textbf{Statistical Evaluation of Torque--Bend Response,\\
+Directional Effects, and Approximate Constant Curvature\\
+in a Simulated Three-Module Soft Robot}}
+\author{Student Name\\Course: Data Analysis\\Instructor: [Instructor Name]}
+\date{November 3, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This study analyzes the final sensor dataset from a simulated three-module
+soft robot. The experimental design contains one baseline and 60 nonzero
+command cases spanning three modules, four torque levels, and five bending
+directions. Linear regression, factorial analysis of covariance (ANCOVA), a
+blocked analysis of variance (ANOVA), paired $t$ tests, Wilcoxon signed-rank
+tests, and a two-ring curvature comparison were applied. Torque strongly
+predicted measured bend for every module ($R^2>0.997$), with estimated slopes
+between 178.645 and 180.526\,degrees per newton-meter. Module and direction
+were associated with tracking accuracy: Module~1 produced greater matched
+absolute error than Module~3, and the $-90\degree$ direction produced greater
+error than $+90\degree$. Curvature estimates at the one-third and two-thirds
+sensor rings differed by only 0.049\,degrees on average, with a mean absolute
+difference of 0.125\,degrees and a 95\% confidence interval contained within
+a prespecified $\pm1\degree$ practical-equivalence band. A rank test detected
+a small systematic ring shift, so the evidence supports approximate rather
+than exact constant curvature. Residual nonnormality, heteroscedasticity, the
+absence of repeated trials, and widespread bridge-model validity violations
+limit inference. The findings validate internal simulation behavior and do
+not establish physical material or strain-gauge performance.
+\end{abstract}
+
+\noindent\textbf{Keywords:} soft robotics; continuum robot; constant curvature;
+linear regression; ANCOVA; ANOVA; strain sensing; simulation.
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+
+Soft and continuum robots replace conventional rigid-link motion with bending
+distributed along compliant structures. Their flexibility enables complex
+shapes, but it also makes actuation, sensing, and validation more difficult.
+The SoftWorld simulation studied here represents a hanging serial robot with
+three six-disc modules. Each module accepts a bending-torque command and a
+bending-plane direction, and exposes two virtual rings of three idealized
+strain gauges. The implemented admittance law predicts a nominal module bend
+of
+\begin{equation}
+  \phi_{\mathrm{expected}}=180\tau,
+  \label{eq:nominal}
+\end{equation}
+where $\phi$ is measured in degrees and $\tau$ is measured in
+N\,m. The present work asks whether the recorded dataset supports
+that nominal relationship, whether accuracy changes with module or direction,
+and whether the two sensing locations support a constant-curvature
+approximation.
+
+The study is intentionally statistical rather than a new simulation trial.
+All conclusions are limited to the supplied \texttt{Final Data.xlsx}
+workbook. The dataset contains one snapshot for each exact experimental
+condition, which permits comparison across controlled factors but does not
+estimate run-to-run repeatability.
+
+\subsection{Research questions}
+
+The analysis addresses four questions:
+\begin{enumerate}
+  \item Does commanded torque linearly predict measured module bend, and is
+        the fitted slope consistent with $180\degree$/N\,m?
+  \item Does tracking performance differ among the three serial modules after
+        accounting for torque and direction?
+  \item Does tracking performance depend on bending-plane direction?
+  \item Are curvature estimates at the one-third and two-thirds sensor rings
+        sufficiently similar to support an approximate constant-curvature
+        interpretation?
+\end{enumerate}
+
+\section{Literature Review}
+
+\subsection{Constant-curvature models in continuum robotics}
+
+Piecewise constant curvature (PCC) is a foundational simplification in
+continuum-robot kinematics. Under PCC, each section is represented as a
+circular arc described by arc length, bend magnitude, and bending-plane
+direction. \citet{webster2010} showed that several continuum-robot kinematic
+formulations can be expressed through a common constant-curvature mapping,
+separating robot-independent arc geometry from robot-specific actuation.
+This separation makes the PCC model attractive for control and interpretation.
+
+The assumption is nevertheless mechanical rather than universal. A survey by
+\citet{russo2023} notes that constant curvature is rarely exact in physical
+robots because external and body loads, friction, torsion, nonlinear material
+behavior, and manufacturing differences introduce spatially varying
+curvature. Cosserat-rod models provide a richer alternative by representing
+distributed strain and loading. For example, \citet{rucker2011} coupled
+Cosserat rod and tendon mechanics to model general routing and external loads.
+The tradeoff is increased computational and modeling complexity. Consequently,
+the present study treats PCC as an approximation to be checked against the two
+available sensing locations, not as an identity imposed on the results.
+
+\subsection{Strain-based shape sensing}
+
+Shape sensing in a compliant robot is often indirect: a limited number of
+strain or pose measurements are combined with a mechanics or kinematics model.
+\citet{ferguson2024} emphasized that sparse measurements and mechanics-based
+priors should be combined with explicit uncertainty when estimating continuum
+shape and loads. This is relevant here because only two local rings are
+available in each module; agreement at those rings cannot exclude localized
+curvature variation elsewhere.
+
+Soft strain sensors also have finite sensitivity and operating ranges.
+\citet{yang2022} reviewed strain-sensor-integrated soft robots and described
+the tradeoff between gauge sensitivity and the width of the linear working
+range. In the supplied workbook, voltages come from an ideal quarter-bridge
+model rather than hardware. The model itself marks strains above 3\% or
+normalized bridge outputs above 25\,mV/V as invalid. These restrictions are
+therefore included in the data-quality analysis.
+
+\subsection{Statistical analysis and diagnostic evidence}
+
+Regression and ANOVA quantify how a continuous response changes with
+controlled predictors, but their inferential results depend on residual
+behavior. The Shapiro--Wilk statistic was developed to test whether a sample is
+consistent with normality \citep{shapiro1965}. The Breusch--Pagan Lagrange
+multiplier test evaluates whether regression residual variance depends on the
+predictors \citep{breusch1979}. Both are used here alongside residual plots and
+Cook's distance.
+
+When paired differences are markedly nonnormal, the signed-rank procedure of
+\citet{wilcoxon1945} provides a rank-based sensitivity analysis. Because three
+planned paired comparisons are reported, the sequentially rejective method of
+\citet{holm1979} is used to control family-wise error without the full
+conservatism of a single-step Bonferroni adjustment. Finally, a nonsignificant
+difference test alone does not demonstrate similarity. \citet{lakens2017}
+recommends defining the smallest effect of interest and evaluating practical
+equivalence. A $\pm1\degree$ ring-difference band is used here as a transparent
+engineering tolerance; it should be replaced if the project later adopts a
+different application-specific requirement.
+
+\section{Data and Experimental Design}
+
+\subsection{Workbook structure}
+
+The source workbook contains four sheets: scenario information, a sensor map,
+a wide-format sample table, and a long-format sensor table. The experiment
+used a one-module-at-a-time sweep:
+\begin{itemize}
+  \item modules: 1, 2, and 3;
+  \item torques: 0.25, 0.50, 0.75, and 1.00\,N\,m;
+  \item directions: $-90\degree$, $-45\degree$, $0\degree$, $45\degree$,
+        and $90\degree$;
+  \item one target-gated snapshot per condition; and
+  \item one all-zero baseline.
+\end{itemize}
+The complete factorial combination yields $3\times4\times5=60$ active cases.
+The long table contains $61\times18=1098$ sensor rows.
+
+The experimental unit is the commanded robot case, not an individual sensor
+row. Six sensors from an active module and 18 sensors from the whole robot are
+simultaneous observations of the same state. Counting these as independent
+replicates would artificially inflate the sample size and constitute
+pseudoreplication.
+
+\subsection{Derived variables}
+
+For every active case, expected bend, signed bend error, absolute bend error,
+and circular direction error were calculated as
+\begin{align}
+  \phi_{\mathrm{expected}} &= 180\tau,\\
+  e_{\phi} &= \phi_{\mathrm{measured}}-\phi_{\mathrm{expected}},\\
+  e_{\theta} &= \operatorname{wrap}_{[-180,180)}
+    (\theta_{\mathrm{measured}}-\theta_{\mathrm{commanded}}).
+\end{align}
+
+The documented bridge relation is
+\begin{equation}
+  V_{\mathrm{out}}=-V_{\mathrm{exc}}
+  \frac{GF\varepsilon}{4+2GF\varepsilon},
+\end{equation}
+with $V_{\mathrm{exc}}=2.5$\,V and $GF=2$. Its inversion was used to
+recover the virtual strain for finite voltages. For a gauge angle $\alpha$ at
+radius $r=0.020$\,m,
+\begin{equation}
+  \varepsilon(\alpha)=r(-\kappa_x\sin\alpha+\kappa_y\cos\alpha).
+  \label{eq:strain}
+\end{equation}
+The three equally spaced gauges at a ring provide an overdetermined estimate
+of $(\kappa_x,\kappa_y)$. Curvature magnitude was converted to a ring-equivalent
+bend by $\phi_{\mathrm{ring}}=\lVert\boldsymbol{\kappa}\rVert L$, with
+$L=0.125$\,m.
+
+\section{Statistical Methods}
+
+All tests used a two-sided $\alpha=0.05$ unless stated otherwise. Calculations
+were performed in Python using NumPy and SciPy; all tables and figures were
+generated programmatically.
+
+\subsection{Regression}
+
+Separate ordinary least-squares regressions were fitted for each module:
+\begin{equation}
+  \phi_i=\beta_0+\beta_1\tau_i+\epsilon_i.
+\end{equation}
+The slope was tested both against zero and, more importantly, against the
+nominal value of $180\degree$/N\,m. Model performance was
+summarized with $R^2$, root-mean-square error (RMSE), and 95\% confidence
+intervals.
+
+\subsection{ANCOVA and blocked ANOVA}
+
+The factorial ANCOVA modeled measured bend using centered torque, module,
+direction, torque-by-module interactions, and torque-by-direction
+interactions. Nested-model partial $F$ tests evaluated each family of terms.
+Partial $\eta^2$ quantified effect magnitude.
+
+A complementary additive blocked ANOVA used absolute bend error as the
+response, module and direction as factors, and torque level as a blocking
+factor. Because each exact module--torque--direction cell was observed only
+once, full interaction terms cannot be interpreted as replicated effects.
+
+\subsection{Paired comparisons and multiplicity}
+
+Two planned comparisons matched observations by their remaining experimental
+conditions: Module~1 versus Module~3 absolute error, and $-90\degree$ versus
+$+90\degree$ absolute error. Paired $t$ tests report mean differences and
+Cohen's $d_z$. Shapiro--Wilk tests showed nonnormal paired differences, so
+Wilcoxon signed-rank tests were added as sensitivity analyses. Holm-adjusted
+$p$ values were computed for the family of three paired $t$ tests.
+
+\subsection{Constant-curvature comparison}
+
+The one-third and two-thirds ring-equivalent bends were paired within each
+complete active case. The analysis reports their mean difference, mean
+absolute difference, Pearson correlation, paired $t$ test, signed-rank test,
+and confidence interval. Practical equivalence required the 95\% confidence
+interval for the mean ring difference to fall within $\pm1\degree$.
+
+\section{Results}
+
+\subsection{Descriptive tracking performance}
+
+\begin{table}[H]
+\centering
+\caption{Tracking error summarized by commanded bending direction.}
+\label{tab:direction}
+\begin{tabular}{rrrrr}
+\toprule
+Direction & $n$ & Mean error & Mean absolute error & Phi RMSE\\
+(degrees) & & (degrees) & (degrees) & (degrees)\\
+\midrule
+$-90$ & 12 & $-2.793$ & 2.864 & 4.225\\
+$-45$ & 12 & $-0.932$ & 1.101 & 1.503\\
+$0$   & 12 & 0.091 & 0.244 & 0.431\\
+$45$  & 12 & $-1.918$ & 1.918 & 2.459\\
+$90$  & 12 & $-0.319$ & 0.327 & 0.610\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The $0\degree$ and $+90\degree$ conditions had the smallest average absolute
+errors, whereas $-90\degree$ had the largest error and variance. Figure
+\ref{fig:direction} shows the distributions and Figure~\ref{fig:heatmap}
+shows their dependence on both direction and module.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\linewidth]{../results/figures/02_error_by_direction.png}
+  \caption{Absolute bend error by commanded direction.}
+  \label{fig:direction}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\linewidth]{../results/figures/03_module_direction_error_heatmap.png}
+  \caption{Mean absolute bend error by module and direction, averaged across
+  the four torque levels.}
+  \label{fig:heatmap}
+\end{figure}
+
+\subsection{Torque--bend regression}
+
+\begin{table}[H]
+\centering
+\caption{Module-specific torque--bend regression results.}
+\label{tab:regression}
+\begin{tabular}{lrrrrr}
+\toprule
+Module & Slope & 95\% CI & $R^2$ & RMSE & $p$: slope $=180$\\
+\midrule
+1 & 179.183 & [174.742, 183.623] & 0.99750 & 2.506 & 0.7035\\
+2 & 180.526 & [177.313, 183.739] & 0.99871 & 1.814 & 0.7349\\
+3 & 178.645 & [177.167, 180.122] & 0.99972 & 0.834 & 0.0699\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Torque explained more than 99.7\% of measured-phi variance in every module.
+No module slope differed significantly from the nominal
+$180\degree$/N\,m value at $\alpha=0.05$. Module~3 had the
+smallest regression RMSE. Figure~\ref{fig:regression} shows the observed
+points, fitted lines, and nominal relationship.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.88\linewidth]{../results/figures/01_torque_bend_regression.png}
+  \caption{Measured module bend versus commanded torque. Solid lines are
+  module-specific regressions; the dashed line is the nominal mapping.}
+  \label{fig:regression}
+\end{figure}
+
+\subsection{Factorial ANCOVA and blocked ANOVA}
+
+\begin{table}[H]
+\centering
+\caption{Nested-model tests from the torque--module--direction ANCOVA.}
+\label{tab:ancova}
+\begin{tabular}{lrrrr}
+\toprule
+Effect & $F$ & df & $p$ & Partial $\eta^2$\\
+\midrule
+Overall torque terms & 9528.693 & 7, 46 & $<0.001$ & 0.999\\
+Module and torque$\times$module & 3.434 & 4, 46 & 0.0154 & 0.230\\
+Direction and torque$\times$direction & 5.590 & 8, 46 & $<0.001$ & 0.493\\
+Torque$\times$module & 0.648 & 2, 46 & 0.5277 & 0.027\\
+Torque$\times$direction & 3.806 & 4, 46 & 0.0094 & 0.249\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Torque was the dominant predictor. Module terms and direction terms remained
+significant after torque was included. The torque-by-module interaction was
+not significant, consistent with the similar module regression slopes. The
+torque-by-direction interaction was significant, indicating that directional
+differences change with torque.
+
+For the blocked ANOVA of absolute error, module was significant,
+$F(2,50)=8.504$, $p<0.001$, partial $\eta^2=0.254$, and direction was
+significant, $F(4,50)=6.308$, $p<0.001$, partial $\eta^2=0.335$. Torque level
+as a categorical blocking factor was not significant, $F(3,50)=0.607$,
+$p=0.6136$.
+
+\subsection{Planned paired comparisons}
+
+\begin{table}[H]
+\centering
+\caption{Paired comparisons of absolute tracking error.}
+\label{tab:paired}
+\begin{tabular}{lrrrrrr}
+\toprule
+Comparison & $n$ & Means & Mean diff. & $t$(df) & Holm $p$ & Wilcoxon $p$\\
+\midrule
+Module 1 vs 3 & 20 & 2.416, 0.512 & 1.905 & 3.691 (19) & 0.0047 & $<0.001$\\
+$-90\degree$ vs $+90\degree$ & 12 & 2.864, 0.327 & 2.538 & 3.011 (11) & 0.0237 & 0.0024\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both parametric and rank-based analyses support greater error in Module~1 than
+Module~3 and greater error at $-90\degree$ than $+90\degree$. The paired
+effect sizes were $d_z=0.825$ and $d_z=0.869$, respectively.
+
+\subsection{Constant-curvature evidence}
+
+Fifty-seven of 60 active cases had complete voltage triplets at both rings.
+The one-third ring-equivalent bend averaged 107.551\,degrees and the
+two-thirds estimate averaged 107.600\,degrees. Their mean paired difference
+was 0.049\,degrees, mean absolute difference was 0.125\,degrees, and
+correlation was $r=0.999987$ ($p<0.001$). The paired $t$ test did not reject a
+zero mean difference, $t(56)=1.476$, $p=0.1455$. Its 95\% confidence interval,
+$[-0.018\degree,0.116\degree]$, lay entirely within the $\pm1\degree$
+practical-equivalence band.
+
+The difference distribution was nonnormal. The Wilcoxon test detected a small
+systematic location shift ($W=452$, $p=0.0029$), showing that ``not
+significantly different in mean'' should not be interpreted as exact equality.
+The magnitude is nevertheless small relative to the commanded 45--180\,degree
+bends. The combined evidence supports approximate constant curvature at the
+two observed locations.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.70\linewidth]{../results/figures/04_constant_curvature_comparison.png}
+  \caption{Ring-equivalent bend comparison. The dashed line denotes equal
+  curvature estimates at the two module locations.}
+  \label{fig:curvature}
+\end{figure}
+
+\subsection{Model diagnostics}
+
+ANCOVA residuals departed from normality (Shapiro--Wilk $W=0.9445$,
+$p=0.0087$) and showed heteroscedasticity (Breusch--Pagan $LM=35.854$,
+$p<0.001$). Four cases exceeded the common $4/n$ Cook's-distance guideline;
+the maximum Cook's distance was 0.286. These results make classical standard
+errors and $F$ tests less secure. Conclusions therefore emphasize effect
+sizes, confidence intervals, graphical patterns, and paired Wilcoxon
+sensitivity analyses rather than relying on a single parametric $p$ value.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\linewidth]{../results/figures/05_ancova_residual_diagnostics.png}
+  \caption{ANCOVA residual-versus-fitted and normal Q--Q diagnostics.}
+  \label{fig:diagnostics}
+\end{figure}
+
+\subsection{Voltage-model validity}
+
+Only 44 of 360 finite-or-missing active-module voltage readings were within
+the virtual bridge model's stated validity range; 313 were outside the range
+and three were missing/NaN. The missing values occurred for the active
+module's two-thirds, 180-degree gauge at 1.0\,N\,m and
+$0\degree$. These values arise when the idealized resistance model becomes
+nonphysical under large compression.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.76\linewidth]{../results/figures/06_voltage_validity.png}
+  \caption{Percentage of active-module bridge readings within the stated
+  physical-validity range at each torque.}
+  \label{fig:validity}
+\end{figure}
+
+\section{Discussion}
+
+\subsection{Torque response}
+
+The module-specific slopes and very high $R^2$ values support the implemented
+linear admittance law. The result is stronger than a simple test that the slope
+is nonzero: the 95\% confidence interval for each module contains the nominal
+value of $180\degree$/N\,m. Module~3's lower RMSE suggests
+that location in the serial chain influences precision even though it does not
+materially change the torque slope.
+
+\subsection{Directional and serial-position effects}
+
+The significant direction terms and the $-90\degree$ versus $+90\degree$
+paired comparison demonstrate anisotropic tracking. Similarly, Module~1 had
+larger error than Module~3 under matched commands. Because only one module was
+commanded at a time while all three remained mechanically connected, gravity,
+serial loading, frame conventions, or drive-coordinate coupling may contribute
+to these patterns. The data identify the effects but cannot isolate their
+mechanical cause.
+
+\subsection{Interpretation of constant curvature}
+
+The close ring agreement is consistent with the PCC representation discussed
+by \citet{webster2010}. It does not show that curvature is uniform everywhere:
+the module was sampled at only two locations, and both virtual sensor signals
+were derived from simulated disc orientations. Moreover, literature indicates
+that gravity and external loading can produce departures from PCC in real
+continuum structures \citep{rucker2011,russo2023}. The most defensible result
+is therefore that the simulation is approximately constant-curvature between
+the observed rings under the recorded conditions.
+
+\section{Limitations}
+
+\begin{enumerate}
+  \item Each exact condition has one snapshot. There is no independent
+        repeated-trial variance and no estimate of run-to-run repeatability.
+  \item The workbook contains target-gated steady snapshots rather than time
+        series, so overshoot, settling time, oscillation, and sensor latency
+        cannot be evaluated.
+  \item Multiple sensor rows from one case are correlated. The analysis avoids
+        treating them as independent experimental replicates.
+  \item Residual normality and equal variance were violated. Parametric
+        inference is supplemented, but not replaced, by rank-based tests.
+  \item The final workbook omitted the originally published validity flags and
+        timestamps. Validity was reconstructed from the documented equation.
+  \item The ring signals and measured phi originate from the same simulation
+        pose source, so curvature agreement is not independent validation.
+  \item Most high-bend voltages exceed the stated foil-gauge model range.
+        They must not be reported as validated hardware measurements.
+\end{enumerate}
+
+\section{Conclusions and Recommendations}
+
+Commanded torque is an excellent predictor of simulated module bend, and the
+estimated slopes are consistent with the nominal
+$180\degree$/N\,m mapping. Accuracy is not uniform across the
+robot: module position and bending direction affect tracking, with especially
+large errors at $-90\degree$. The sensor-ring comparison supports an
+approximately constant-curvature description at the two sampled locations,
+while a small rank-detectable shift cautions against claiming exact equality.
+
+Future work should repeat every condition across independent runs, retain raw
+timestamps and validity flags, record full time series, and include independent
+disc-center or pose ground truth. A physically calibrated sensor model should
+replace the current bridge extrapolation before hardware conclusions are
+attempted. With repeated trials, a mixed-effects model could separate fixed
+torque/direction effects from run-to-run and module-level random variation.
+
+\section*{Reproducibility and Deliverables}
+\addcontentsline{toc}{section}{Reproducibility and Deliverables}
+
+The accompanying workbook
+\texttt{SoftWorld\_Final\_Data\_Analysis.xlsx} contains the original sheets,
+cleaned active cases, descriptive statistics, regression, ANCOVA, ANOVA,
+paired tests, curvature analysis, diagnostics, literature metadata,
+conclusions, and six graph sheets. The Python scripts regenerate all analysis
+tables, figures, the workbook, and this report without modifying the source
+workbook.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

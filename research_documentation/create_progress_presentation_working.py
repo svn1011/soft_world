@@ -608,6 +608,7 @@ def build_deck(document, context):
         "Rigid-body damping is 5.0 linear / 25.0 angular; neutral theta is 0°.",
         "The downward-bending standing posture uses positive torque on all four legs.",
         "Disc-orientation PI feedback compensates load: Kp 1.2, Ki 4.0/s.",
+        "At <= 0.40 N·m, an unloaded leg clears PI memory and tracks direct equilibrium.",
         "Responsive playback: 120 Hz physics, render every 2 steps (60 Hz), 24/6 solver.",
         "+0.50 N·m: 5 s near target; 10 s final bends 89.34° to 89.95°.",
     ], 1.4, 7.1, 21.0, 1.15, 12.8)
@@ -617,9 +618,40 @@ def build_deck(document, context):
     deck.text(page,
               "The 1 N·m → 180° law is a simulated command mapping, not raw or "
               "calibrated physical torque. Leg-angle tracking is simulation-only; "
-              "hardware validation, broad contact stability, and locomotion remain "
-              "future tests.",
+              "hardware validation and broad contact stability remain future tests. "
+              "The next slide reports only a bounded quasi-static crawl.",
               23.9, 7.8, 7.2, 4.8, 13.0, DARK)
+
+    page = deck.new_slide("COG-Aware Quasi-Static Crawl", "integration")
+    deck.metric(page, "0.020 N·m/s", "hard walking torque-rate limit",
+                1.2, 2.7, 9.8, MAROON)
+    deck.metric(page, "30 Hz", "bend + foot feedback",
+                11.7, 2.7, 9.8, TEAL)
+    deck.metric(page, "10 samples", "required physical acknowledgement",
+                22.2, 2.7, 9.8, GOLD)
+    deck.text(page, "Measured support geometry gates every leg lift", 1.4, 6.05,
+              19.5, 0.7, 18, MAROON, True)
+    deck.bullet_list(page, [
+        "30 Hz COG, distal-foot, and bend feedback evaluates each support triangle.",
+        "A bounded 12 mm support-foot correction shifts COG before one leg lifts.",
+        "Measured bend, foot motion, and COG speed confirm every phase.",
+        "Godage et al. (IROS 2012) informed the static COG/foot-path structure.",
+        "Their inverse dynamics were not copied; this model uses bounded local control.",
+        "Slow commands use 20/6/20 s lift/swing/place S-curve ramps.",
+        "A hard 0.020 N·m/s torque and 0.20°/s theta limit prevents command jumps.",
+        "Lift uses 0.10 N·m; unloaded PI is disabled to prevent 54°↔90° bounce.",
+        "Ten samples and COG speed <= 0.08 m/s are required; failures hold safely.",
+        "After removing a stale Oct 22 controller: front-left completed; front-right entered lift.",
+    ], 1.4, 7.1, 21.0, 1.2, 12.8)
+    deck.rectangle(page, 23.3, 6.1, 8.6, 8.2, WHITE, 0xD7D2CC, True)
+    deck.text(page, "Interpretation boundary", 23.9, 6.7, 7.4, 0.6,
+              17, MAROON, True)
+    deck.text(page,
+              "This validates one complete staged leg action with one publisher, not continuous "
+              "walking. The −40 mm pre-lift and −100 mm emergency margins are compliant-"
+              "simulation tolerances, not rigid-body stability standards. Dynamic "
+              "locomotion and hardware stability remain unvalidated.",
+              23.9, 7.8, 7.2, 5.4, 12.6, DARK)
 
     page = deck.new_slide("Next Research Steps", "forward plan")
     steps = [
@@ -645,7 +677,7 @@ def build_deck(document, context):
         ("CONTROL", "Position + torque admittance + minimum-energy circle"),
         ("SHAPE", "Synchronized five-interval constant-curvature target"),
         ("SENSING", "Six pose-derived strain channels + bridge voltages"),
-        ("INTEGRATION", "Verified limb reused in a five-member quadruped"),
+        ("INTEGRATION", "Five-member quadruped + bounded COG-aware crawl"),
         ("EVIDENCE", "Automated tests and research documentation"),
     ]
     for index, (heading, detail) in enumerate(outcomes):

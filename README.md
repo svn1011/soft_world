@@ -816,6 +816,100 @@ maximum final absolute error was 0.66 degrees. These gains emulate a highly
 pressurized stiff actuator response; they are not a calibrated pneumatic
 material model.
 
+### COG-aware static crawl
+
+The working simulator now publishes a mass-weighted whole-robot center of
+gravity on `/quadruped/cog` as `[simulation_time, x, y, z]`. It publishes the
+ordered distal foot centers on `/quadruped/feet` as `[simulation_time,
+front_left_xyz, front_right_xyz, rear_left_xyz, rear_right_xyz]`. Feedback is
+produced at 30 Hz from all disc and virtual-link rigid-body masses and poses.
+Measured leg bends are published on `/quadruped/bends` as `[simulation_time,
+front_left, front_right, rear_left, rear_right]` in degrees.
+The measured base pose of every leg is published on `/quadruped/leg_bases` as
+`[simulation_time, front_left_xyz_quat, front_right_xyz_quat,
+rear_left_xyz_quat, rear_right_xyz_quat]`, using scalar-first `wxyz`
+quaternions. This lets the gait controller express foot targets in each
+moving leg frame.
+
+Start the simulator with the launch command above. In a second sourced
+terminal, run the walking controller instead of the manual standing
+controller:
+
+```bash
+cd "$SOFT_WORLD_WS"
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+python3 scripts/control_quadraped_walk_working.py
+```
+
+Do not run `control_quadraped_working.py` at the same time. The crawl
+controller settles the robot, evaluates every possible three-foot support
+triangle, selects the safest next swing leg, and executes shift, lift, swing,
+place, reload, and recovery phases. A bounded 12 mm support-foot correction
+actively shifts the COG toward the selected support centroid. The selected
+foot follows a measured lift--advance--lower sequence; the other legs receive
+only bounded loaded-pose corrections. The installed Isaac Sim
+Spot example was used as an architecture reference: it observes body motion
+and the previous action on each physics callback. Its learned rigid-joint
+policy was not copied. Instead, this soft controller estimates filtered planar
+COG speed and uses zero-slope cubic command ramps plus an independent hard
+command-rate limiter. Lift/unload takes 20.0 s, swing takes 6.0 s, placement
+takes 20.0 s, and reload adds at least a 1.0 s
+confirmation hold. Time values are
+minimum hold/ramp times, not phase-completion triggers. Ten consecutive 30-Hz
+feedback samples must confirm the requested bend, foot motion, and COG speed at
+or below 0.08 m/s before the next command is issued. An unconfirmed action is
+held indefinitely and produces a diagnostic warning instead of advancing. The
+walking-only limits are 0.020 N m/s for torque and 0.20 degrees/s for theta.
+The lift target is 0.10 N m (18 degrees), reached slowly over about 20 s. When
+a leg command falls to 0.40 N m or below, the simulator disables its
+weight-bearing PI compensation and clears that leg's integrator. The airborne
+leg then tracks one direct constant-curvature equilibrium instead of bouncing
+between loaded and unloaded equilibria. Weight-bearing legs retain PI load
+compensation. A continuum foot retracts along an arc during unloading, so the
+lift confirmation permits a bounded 0.20 m planar arc while still requiring
+at least 6 mm vertical clearance, a quiet COG, and a safe support margin.
+
+The active pre-lift support tolerance is -0.040 m and the emergency in-motion
+threshold is -0.100 m. These relatively large negative tolerances reflect the
+compliant, discretized simulation and must not be interpreted as conventional
+rigid-body static stability. `/quadruped/walk_state` publishes 20 values:
+simulation time, gait/phase indices, support margin, COG xy, support-target xy,
+confirmation count, selected-leg bend, selected-foot z, planar COG speed,
+selected-leg torque/theta, desired-foot xyz, Cartesian tip error, and active
+COG-shift xy.
+
+A bounded 20-s simulated integration run completed five lift/swing/place/
+reload cycles without bypassing the support gate. It ended with measured leg
+bends of 89.30, 88.46, 90.33, and 90.21 degrees and an observed COG x
+displacement of +0.133264 m. That displacement includes coupled settling and
+contact effects and is not an isolated locomotion-efficiency measurement. The
+large z displacement in that run mainly reflects settling from the authored
+1.0 m initial height. Those results used the superseded timer-driven phase
+logic. With the active rate-limited slow-motion controller, a bounded 7200-step
+(60 simulated second) installed-code test confirmed one complete front-right
+shift/lift/swing/place/reload sequence. It then confirmed front-left lift and
+swing and entered placement before bounded shutdown. Isaac Sim exited normally
+and no timer-only phase advance was observed. This is staged sequential crawl
+evidence, not yet a complete repeatable four-leg cycle, dynamic walking,
+hardware stability, or validation over every terrain/contact condition.
+
+On November 2, 2026, an additional 12,000-step installed-code trial exposed a
+stale walking controller that had remained alive since October 22. Its old
+9-field state publisher and commands conflicted with the current 20-field
+controller. After stopping only that stale process, the current controller
+completed front-left lift, swing, place, and reload, selected front-right, and
+entered its lift before bounded shutdown. Isaac Sim exited normally. Before
+starting a gait trial, verify that only one walking controller exists:
+
+```bash
+pgrep -af control_quadraped_walk_working.py
+```
+
+If more than one real Python controller is listed, stop the stale terminal or
+process before launching the experiment. Do not blindly kill all Python or ROS
+processes.
+
 ## Project layout
 
 ### Active working files
@@ -867,6 +961,8 @@ material model.
   assembly plus phi-torque/theta-position subscribers.
 - `scripts/control_quadraped_working.py` — publishes independent hybrid
   commands for the body and four legs.
+- `scripts/control_quadraped_walk_working.py` — COG-aware quasi-static crawl,
+  adaptive support-triangle selection, and gait diagnostics.
 
 ### Backup files
 

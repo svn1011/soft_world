@@ -1,0 +1,2 @@
+residual_shapiro_W,residual_shapiro_p,breusch_pagan_LM,breusch_pagan_df,breusch_pagan_p,durbin_watson_descriptive,maximum_cooks_distance,cooks_threshold_4_over_n,cases_above_cooks_threshold
+0.9445400834083557,0.00869105663150549,35.85355281227527,13,0.0006252034250585778,2.4106410523233213,0.2861370647177682,0.06666666666666667,4
