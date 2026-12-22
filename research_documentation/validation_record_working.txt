@@ -926,3 +926,104 @@ publisher. It does not establish a repeatable four-leg cycle, dynamic walking,
 energy optimality, hardware behavior, or robustness over terrain/contact
 conditions. Future trials must record `pgrep -af
 control_quadraped_walk_working.py` before collecting gait data.
+
+2026-11-05 - Positive-margin COG safety correction
+--------------------------------------------------
+GUI evidence disproved the earlier interpretation that the quadruped was
+walking reliably. The robot sprawled and fell while unloading a leg because
+the whole-robot projected COG was not maintained inside the three-foot support
+triangle. Code inspection found that the former gate explicitly accepted a
+-0.040 m margin, meaning a lift could begin with the COG already outside.
+
+Active corrections:
+- pre-lift signed support margin is +0.020 m; negative margins are forbidden
+- in-motion emergency reserve is +0.005 m
+- a COG-height drop greater than 0.025 m triggers foot replacement/recovery
+- support target is the triangle incenter rather than its centroid
+- neutral four-foot stance is held for 15 s before corrective shifting
+- COG correction is margin-based and freezes when reserve is adequate
+- correction may continue during lift, swing, place, and reload
+- distal red Disk_11 feet use a dedicated physics material:
+  static friction 3.0, dynamic friction 2.5, max combine
+- floor friction is static 1.5 / dynamic 1.2
+- lift target is 0.30 N*m / 54 degrees, not 0.10 N*m / 18 degrees
+- theta sweep is 0.5 degrees; nominal step and clearance are 3 mm
+- lift requires 1.5 mm measured clearance; swing requires 2 mm planar motion
+- confirmation requires 15 samples and COG speed <= 0.015 m/s
+
+Measured regression sequence:
+- the unsafe -40 mm gate was reproduced and removed
+- a +10 mm pre-lift run lost approximately 10 mm during unloading and entered
+  recovery at the support boundary rather than falling
+- high-friction contact exposed and corrected the planted-foot kinematic sign
+- a +15.1 mm run completed lift and entered swing; recovery triggered at
+  +5.0 mm before the COG left the polygon
+- 30 mm and 25 mm candidate gates safely refused lifts when their reserves
+  could not be established
+- the active +20 mm bounded run established only +11.4 mm and therefore kept
+  all four feet grounded until normal bounded shutdown
+
+Verification:
+- support-incenter unit geometry check: PASS
+- Python compilation: PASS
+- git diff whitespace check: PASS
+- ROS package build after simulator/contact changes: PASS
+- Isaac Sim startup with bound foot physics material: PASS
+- stale gait-controller process check: no stale controller
+- Python exception or segmentation fault in bounded regressions: none
+
+Interpretation:
+The photographed collapse path is now fail-safe: insufficient support reserve
+causes hold or recovery instead of an unsafe lift. This is not validation of
+walking. The present continuum-leg stance controller does not reliably create
+the required positive COG reserve across settling configurations. Repeatable
+four-leg locomotion remains an open control-design task.
+December 18, 2026. Reference walk completed 841 headless Isaac Sim updates
+at prescribed 1/60 s sample spacing. A separate 181-sample check per step
+confirmed three stationary tip centers and 32 mm forward motion per foot.
+Prescribed kinematics only. GUI appearance and dynamic stability unverified.
+
+November 23, 2026: Added experimental control_quadraped_trot_working.py.
+Alternating diagonal pairs, four-foot transfer, rate-limited commands,
+finite-diagonal COG monitoring, and latched recovery implemented.
+Python compilation and git diff --check passed. No live physics trial was
+performed for this controller; stable trotting/forward travel remain unvalidated.
+
+December 18, 2026. SOFT_PHYSICS_WALK=1, 1681 headless steps at 120 Hz.
+Lift requested at 7.267 s. Rear-left filtered force 2.52 N at 9 s.
+Recovery at 9.1 s. COG height 71.9 mm at 14 s. Zero confirmed steps.
+Earlier trials tipped. Torque-only trial did not stand.
+
+Standalone dynamic crawl. 2401 headless updates, 120 Hz.
+Shift 6.000 s, step 7.033 s, rear-left clearance detected 9.467 s.
+Recovery at 9.667 s, margin -1.84 mm, rear-left force 2.39 N.
+At 20 s COG height 121.8 mm. Zero completed steps.
+
+Dynamic crawl refinement, December 18, 2026. Headless 3601 updates at 120 Hz.
+Rear-left clearance at 13.033 s and contact at 13.233 s. Displacement
+between transitions +29.9 mm X and +34.1 mm Y. Pre-lift drift +153.2 mm X,
++145.6 mm Y. Front-left recovery at 22.533 s, load 3.01 N, margin 37.4 mm.
+Final COG height 127.8 mm. Four loaded feet, zero complete gait cycles.
+
+December 22, 2026. Stand-only 3841 updates at 480 Hz. At 7-8 s, largest
+axis range across 60 disc centers 1.336 mm (physics), 0.113 mm (60 Hz).
+At 5-6 s body/foot RMS second differences 0.0105/0.00763 mm at 30 Hz.
+Original 1.878/1.106 mm. COG height at 6 s changed from 131.7 to 83.3 mm.
+5281-update crawl trial entered recovery at 8.3 s after 8.54 mm slip.
+All four feet loaded at 11 s. No completed step. Headless tests only.
+
+Dec 22 stand-only, 5761 updates. Roll cap 12 N m, target ceiling 166 deg.
+Body height 153.1 mm at 11 and 12 s. FL/FR/RL/RR measured 95.9/98/101.8/100.9
+degrees at 12 s, loads 2.48/2.94/2.78/2.43 N. Residual angle overshoot.
+
+December 22. SOFT_SHIFT_ONLY=1, 11521 updates, FL/RL/RR triangle.
+Transfer 12 s, signed margin -1.78 mm. Hold 14.8 s through 24 s.
+Final margin +4.10 mm, COG delta (-7.11, 0.22, 0.11) mm, final maximum
+foot displacement 1.24 mm. Four contacts retained. No lift requested.
+
+Shift guide enabled, 13441 headless updates. Hold at 14.8 s through 28 s.
+Final margin +4.11 mm, rearward displacement 7.10 mm. The earlier GUI
+abort at 27.1 s did not reproduce. Panel appearance unverified.
+
+Dynamic triangle trial, 1441 headless updates. Stand-up reached 3 s with
+60 Hz post-step tip reads and USD curve updates. GUI appearance unverified.

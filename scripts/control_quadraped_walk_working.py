@@ -22,16 +22,19 @@ FORWARD_THETA_SIGN = {
 }
 
 STAND_TORQUE = 0.50
-LIFT_TORQUE = 0.10
-STEP_THETA_DEGREES = 1.0  # Recovery fallback only.
+# Keep the unloaded limb substantially curved.  The previous 0.10 N*m target
+# nearly straightened the continuum leg, creating a large mass redistribution
+# and collapsing the three-leg support posture.
+LIFT_TORQUE = 0.30
+STEP_THETA_DEGREES = 0.5
 # Hard command-rate limits are the final protection against a compliant leg
 # springing outward.  They apply after phase interpolation, so no gait-state
 # transition or delayed callback can produce a command jump.
 MAX_WALK_TORQUE_RATE_NM_PER_SECOND = 0.020
 MAX_WALK_THETA_RATE_DEGREES_PER_SECOND = 0.20
-SWING_CLEARANCE_METERS = 0.012
-STEP_LENGTH_METERS = 0.020
-MAX_CARTESIAN_TRACKING_ERROR_METERS = 0.006
+SWING_CLEARANCE_METERS = 0.003
+STEP_LENGTH_METERS = 0.003
+MAX_CARTESIAN_TRACKING_ERROR_METERS = 0.003
 # A continuum leg retracts along a curved arc as its commanded bend is
 # reduced; unlike a rigid prismatic lift, its distal point cannot rise with
 # zero horizontal displacement.  Headless trials measured a repeatable
@@ -40,32 +43,42 @@ MAX_CARTESIAN_TRACKING_ERROR_METERS = 0.006
 # rigid-leg verticality requirement.  Positive clearance, support margin, and
 # a quiet COG remain the actual phase gates.
 MAX_LIFT_PLANAR_ARC_METERS = 0.200
-MAX_COG_SHIFT_METERS = 0.012
-COG_SHIFT_RAMP_SECONDS = 8.0
-MAX_STANCE_IK_TORQUE_CORRECTION = 0.020
-MAX_STANCE_IK_THETA_CORRECTION_DEGREES = 0.20
-MIN_SUPPORT_MARGIN_METERS = -0.040
-EMERGENCY_SUPPORT_MARGIN_METERS = -0.100
-MAX_SUPPORT_FOOT_HEIGHT_METERS = 0.08
+MAX_COG_SHIFT_METERS = 0.100
+MAX_COG_SHIFT_RATE_METERS_PER_SECOND = 0.003
+COG_SHIFT_INTEGRAL_GAIN = 0.50
+COG_SHIFT_RAMP_SECONDS = 15.0
+MAX_STANCE_IK_TORQUE_CORRECTION = 0.080
+MAX_STANCE_IK_THETA_CORRECTION_DEGREES = 3.5
+# Static walking requires the projected whole-robot COG to be inside the
+# three-foot polygon before unloading the fourth foot.  Negative margins are
+# never accepted as "close enough."
+# Headless trials measured an approximately 11 mm loss of margin while the
+# selected continuum leg unloaded.  A 20 mm pre-lift reserve leaves roughly
+# 9 mm after that measured redistribution, above the 5 mm emergency reserve,
+# without disturbing naturally stable 25--27 mm standing configurations.
+MIN_SUPPORT_MARGIN_METERS = 0.020
+EMERGENCY_SUPPORT_MARGIN_METERS = 0.005
+MAX_SUPPORT_FOOT_HEIGHT_METERS = 0.03
+MAX_COG_HEIGHT_DROP_METERS = 0.025
 
 STAND_BEND_DEGREES = 180.0 * STAND_TORQUE
 LIFT_BEND_DEGREES = 180.0 * LIFT_TORQUE
 BEND_CONFIRMATION_TOLERANCE_DEGREES = 8.0
-LIFT_HEIGHT_CONFIRMATION_METERS = 0.006
-SWING_DISTANCE_CONFIRMATION_METERS = 0.014
+LIFT_HEIGHT_CONFIRMATION_METERS = 0.0015
+SWING_DISTANCE_CONFIRMATION_METERS = 0.002
 # The installed Isaac Sim Spot example feeds body velocity, joint state, and
 # the previous action to its policy on every control update.  This compliant
 # crawl uses the same observable/action-memory principle without copying the
 # rigid robot's learned joint policy: each selected-leg target is reached by a
 # zero-slope cubic ramp, and a phase can be acknowledged only after the COG has
 # slowed again.
-MAX_COG_PLANAR_SPEED_METERS_PER_SECOND = 0.08
+MAX_COG_PLANAR_SPEED_METERS_PER_SECOND = 0.015
 COG_VELOCITY_FILTER_GAIN = 0.15
-CONFIRMATION_SAMPLES = 10
+CONFIRMATION_SAMPLES = 15
 
 SETTLE_MIN_SECONDS = 1.5
 SHIFT_MIN_SECONDS = COG_SHIFT_RAMP_SECONDS
-SHIFT_TIMEOUT_SECONDS = 20.0
+SHIFT_TIMEOUT_SECONDS = 60.0
 LIFT_RAMP_SECONDS = 20.0
 SWING_RAMP_SECONDS = 6.0
 PLACE_RAMP_SECONDS = 20.0
@@ -120,6 +133,22 @@ def support_margin(point, support_points):
     return min(distances)
 
 
+def support_incenter(support_points):
+    """Return the point with equal maximum clearance from triangle edges."""
+    points = np.asarray(support_points, dtype=np.float64)
+    if points.shape != (3, 2):
+        raise ValueError("support_incenter requires exactly three 2-D points")
+    opposite_lengths = np.array([
+        np.linalg.norm(points[1] - points[2]),
+        np.linalg.norm(points[2] - points[0]),
+        np.linalg.norm(points[0] - points[1]),
+    ])
+    perimeter = float(np.sum(opposite_lengths))
+    if perimeter < 1.0e-9:
+        return np.mean(points, axis=0)
+    return np.sum(points * opposite_lengths[:, np.newaxis], axis=0) / perimeter
+
+
 class COGAwareCrawlController(Node):
     """Shift COG into a three-foot polygon before moving each swing leg."""
 
@@ -164,6 +193,7 @@ class COGAwareCrawlController(Node):
         self._bends = None
         self._leg_bases = None
         self._ik_bias = None
+        self._settled_cog_height = None
         self._phase = "settle"
         self._phase_start_time = None
         self._phase_reference_foot = None
@@ -174,7 +204,7 @@ class COGAwareCrawlController(Node):
         self._swing_ground_point = None
         self._desired_swing_foot = None
         self._cog_shift_offset = np.zeros(2, dtype=np.float64)
-        self._shift_start_offset = np.zeros(2, dtype=np.float64)
+        self._last_shift_update_time = None
         self._limited_commands = {
             name: [STAND_TORQUE, 0.0] for name in LEG_NAMES
         }
@@ -254,7 +284,10 @@ class COGAwareCrawlController(Node):
             if phase == "lift":
                 self._swing_ground_point = self._feet[leg].copy()
             if phase == "shift":
-                self._shift_start_offset = self._cog_shift_offset.copy()
+                # Start every four-foot support phase from the neutral stance.
+                # The command-rate limiter makes this return gradual.
+                self._cog_shift_offset = np.zeros(2, dtype=np.float64)
+                self._last_shift_update_time = self._simulation_time
             if phase == "reload":
                 self._stance_anchors[leg] = self._feet[leg].copy()
         self.get_logger().info(
@@ -329,6 +362,7 @@ class COGAwareCrawlController(Node):
             name: foot.copy() for name, foot in self._feet.items()
         }
         self._ik_bias = {}
+        self._settled_cog_height = float(self._cog[2])
         for name in LEG_NAMES:
             raw_torque, raw_theta = self._constant_curvature_inverse_raw(
                 name, self._stance_anchors[name]
@@ -362,7 +396,10 @@ class COGAwareCrawlController(Node):
     def _support_geometry(self, swing_leg):
         support_legs = [name for name in LEG_NAMES if name != swing_leg]
         points = np.asarray([self._feet[name][:2] for name in support_legs])
-        target = np.mean(points, axis=0)
+        # The incenter maximizes the minimum distance to all three edges.  It
+        # is therefore a better quasi-static COG target than the centroid for
+        # a long, narrow or distorted support triangle.
+        target = support_incenter(points)
         margin = support_margin(self._cog[:2], points)
         if any(
             self._feet[name][2] > MAX_SUPPORT_FOOT_HEIGHT_METERS
@@ -388,25 +425,54 @@ class COGAwareCrawlController(Node):
             return {
                 name: [STAND_TORQUE, 0.0] for name in LEG_NAMES
             }
-        if self._phase == "shift":
-            requested_shift = np.asarray(target) - self._cog[:2]
-            magnitude = float(np.linalg.norm(requested_shift))
-            if magnitude > MAX_COG_SHIFT_METERS:
-                requested_shift *= MAX_COG_SHIFT_METERS / magnitude
-            blend = self._phase_ramp(COG_SHIFT_RAMP_SECONDS)
-            self._cog_shift_offset = (
-                self._shift_start_offset
-                + blend * (requested_shift - self._shift_start_offset)
-            )
+        current_margin = support_margin(
+            self._cog[:2],
+            [self._feet[name][:2] for name in support_legs],
+        )
+        # The control objective is a positive stability reserve, not exact
+        # convergence to a target point that itself moves with the compliant
+        # feet.  Once the reserve is adequate, freeze the stance correction;
+        # resume it only if lift/swing mass redistribution erodes the margin.
+        shift_has_settled = (
+            self._phase != "shift"
+            or self._phase_start_time is None
+            or self._simulation_time - self._phase_start_time
+            >= SHIFT_MIN_SECONDS
+        )
+        regulate_cog = (
+            self._phase in ("shift", "lift", "swing", "place", "reload")
+            and current_margin < MIN_SUPPORT_MARGIN_METERS
+            and shift_has_settled
+        )
+        if regulate_cog:
+            if self._last_shift_update_time is None:
+                self._last_shift_update_time = self._simulation_time
+            time_step = float(np.clip(
+                self._simulation_time - self._last_shift_update_time,
+                0.0,
+                0.1,
+            ))
+            self._last_shift_update_time = self._simulation_time
+            cog_error = np.asarray(target) - self._cog[:2]
+            increment = COG_SHIFT_INTEGRAL_GAIN * cog_error * time_step
+            maximum_increment = MAX_COG_SHIFT_RATE_METERS_PER_SECOND * time_step
+            increment_norm = float(np.linalg.norm(increment))
+            if increment_norm > maximum_increment > 0.0:
+                increment *= maximum_increment / increment_norm
+            self._cog_shift_offset += increment
+            offset_norm = float(np.linalg.norm(self._cog_shift_offset))
+            if offset_norm > MAX_COG_SHIFT_METERS:
+                self._cog_shift_offset *= MAX_COG_SHIFT_METERS / offset_norm
 
         commands = {}
         for name in LEG_NAMES:
             stance_target = self._stance_anchors[name].copy()
-            # Asking the grounded tips to move toward the support centroid
-            # produces the opposing contact reaction that moves the body/COG
-            # toward that centroid. The sign is based on the measured response
-            # of the working mounted-leg geometry, not a free-space assumption.
-            stance_target[:2] += self._cog_shift_offset
+            # With the high-friction distal foot planted, the desired
+            # foot-to-base vector must move opposite the requested body/COG
+            # displacement.  The earlier plus sign dragged low-friction feet
+            # and moved the support polygon instead of shifting the body
+            # inside it.
+            stance_target[:2] -= self._cog_shift_offset
             ik_torque, ik_theta = self._constant_curvature_inverse(
                 name, stance_target
             )
@@ -533,14 +599,24 @@ class COGAwareCrawlController(Node):
         )
         cog_planar_speed = float(np.linalg.norm(self._cog_velocity[:2]))
         body_quiet = cog_planar_speed <= MAX_COG_PLANAR_SPEED_METERS_PER_SECOND
+        height_ok = (
+            self._settled_cog_height is None
+            or self._cog[2]
+            >= self._settled_cog_height - MAX_COG_HEIGHT_DROP_METERS
+        )
 
         if (
-            self._phase in ("lift", "swing")
-            and margin < EMERGENCY_SUPPORT_MARGIN_METERS
+            self._phase in ("lift", "swing", "place", "reload")
+            and (
+                margin < EMERGENCY_SUPPORT_MARGIN_METERS
+                or not height_ok
+            )
         ):
             self.get_logger().warning(
-                f"support margin degraded to {margin:.4f} m; replacing "
-                "the swing foot and entering recovery"
+                "static stability lost; replacing the swing foot and "
+                "entering recovery "
+                f"(margin={margin:.4f} m, cog_z={self._cog[2]:.4f} m, "
+                f"standing_cog_z={self._settled_cog_height:.4f} m)"
             )
             self._set_phase("recover")
             return
@@ -573,12 +649,23 @@ class COGAwareCrawlController(Node):
                 self._set_phase("shift")
         elif self._phase == "shift":
             support_ready = (
-                margin >= MIN_SUPPORT_MARGIN_METERS and body_quiet
+                margin >= MIN_SUPPORT_MARGIN_METERS
+                and body_quiet
+                and height_ok
             )
             if (
                 elapsed >= SHIFT_MIN_SECONDS
                 and self._confirmed_for_required_samples(support_ready)
             ):
+                self.get_logger().info(
+                    "pre-lift static support locked "
+                    f"(margin={margin:.4f} m, "
+                    f"cog=({self._cog[0]:.3f},{self._cog[1]:.3f}), "
+                    f"incenter=({target[0]:.3f},{target[1]:.3f}), "
+                    "shift=("
+                    f"{self._cog_shift_offset[0]:.3f},"
+                    f"{self._cog_shift_offset[1]:.3f}))"
+                )
                 self._set_phase("lift")
             elif elapsed >= SHIFT_TIMEOUT_SECONDS:
                 if self._simulation_time - self._last_wait_warning >= 1.0:
@@ -589,8 +676,10 @@ class COGAwareCrawlController(Node):
                         f"target=({target[0]:.3f},{target[1]:.3f}))"
                     )
                     self._last_wait_warning = self._simulation_time
-                previous_leg = GAIT_ORDER[self._gait_index]
-                self._select_safest_next_leg(previous_leg=previous_leg)
+                # Re-evaluate all four candidates.  Do not force a change to
+                # a worse triangle merely because the safest candidate needs
+                # more time to build its positive margin.
+                self._select_safest_next_leg()
                 self._set_phase("shift")
         elif self._phase == "lift":
             lift_done = (

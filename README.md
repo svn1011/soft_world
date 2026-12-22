@@ -816,6 +816,111 @@ maximum final absolute error was 0.66 degrees. These gains emulate a highly
 pressurized stiff actuator response; they are not a calibrated pneumatic
 material model.
 
+### Standalone dynamic reference crawl
+
+To stand and move the projected COG into the front-left, rear-left and
+rear-right triangle, run this from the ROS-sourced workspace root.
+
+```bash
+SOFT_SHIFT_ONLY=1 ~/isaacsim/python.sh scripts/run_dynamic_crawl_working.py
+```
+
+This mode waits at least 12 simulated seconds for standing. All four feet
+remain commanded in stance. The front-right foot is excluded only from the
+triangle calculation. TRANSFER reports signed edge clearance, COG displacement
+and maximum horizontal foot drift in mm. No stepping follows.
+The angled perspective view draws a cyan triangle through the moving
+front-left, rear-left and rear-right Disk_11 centers in 3D at 60 Hz. The orange marker
+captures the projected COG at transfer onset. Green tracks the live
+projection. The markers overlap before transfer. Only the COG markers are
+elevated for visibility. The stability calculation uses the horizontal projection.
+The transfer target is the 25.04 mm planar body-center displacement in the
+reference model from 11 to 12 seconds, before the front-right swing.
+The physical controller tracks that magnitude with rearward steering.
+The COG transfer panel reports current versus target distance, peak planar travel and signed
+margin in mm. ABORT indicates a gradual return to neutral steering.
+
+For a standing-only test, use the following in a ROS-sourced terminal.
+
+```bash
+SOFT_STAND_ONLY=1 ~/isaacsim/python.sh scripts/run_dynamic_crawl_working.py
+```
+
+The standing controller increases each leg's bend target under load, then
+holds the correction. POSTURE reports mean body disc height in mm, measured
+bends in degrees and distal normal loads in N (FL, FR, RL, RR). Body height
+differs from the whole-robot center of gravity reported by GAIT.
+The robot remains dynamic. The crawl experiment below requests recovery if
+any planted foot center moves over 8 mm horizontally from its stance anchor.
+
+Run this experiment from the repository root with the ROS environment sourced.
+
+```bash
+~/isaacsim/python.sh scripts/run_dynamic_crawl_working.py
+```
+
+The new runner reuses the working quadruped assembly and drives its free
+rigid bodies through PhysX. It needs no separate ROS command publisher.
+This runner uses 480 Hz physics, 60 Hz rendering and 30 Hz control. The
+headless step limit counts physics ticks (480 per simulated second).
+Standing-only mode reports the largest one-axis range of any disc center
+over one second at physics and display sampling rates after five seconds.
+Each JITTER line gives time, phase, body and foot RMS second differences
+in mm, then COG height in metres. These values measure changes in motion
+at 30 Hz and include intentional acceleration.
+The controller samples the reference trajectory for desired foot displacement.
+GAIT reports time, mass-weighted center of gravity, filtered normal loads,
+signed support margin and the selected foot position. PHASE reports transitions.
+TRACE includes the current and projected margin, horizontal COG velocity,
+tip position, normal load and bend command. LAND separates motion from
+liftoff to first contact from drift during unloading. Check both quantities
+before interpreting a phase change as a successful reference step.
+Recovery ends the attempt. Repeated physical walking remains unverified.
+
+### Physics crawl experiment
+
+From the workspace root with ROS sourced, run
+
+```bash
+SOFT_PHYSICS_WALK=1 ~/isaacsim/python.sh scripts/soft_quadraped_grounded_working.py
+```
+
+This mode runs the controller inside Isaac Sim. Close other command publishers.
+It uses the dynamic quadruped, ground contact, measured mass-weighted COG,
+and filtered distal contact forces. The bend servo remains active alongside
+explicit torque couples. Watch the GAIT and PHASE lines. Recovery requests
+stance and latches until restart. Forward travel alone can reflect a fall.
+Repeatable walking remains experimental.
+
+### Video reference walk in Isaac Sim
+
+From the repository root in a ROS-sourced terminal run
+
+```bash
+SOFT_REFERENCE_WALK=1 ~/isaacsim/python.sh scripts/soft_quadraped_grounded_working.py
+```
+
+This standalone kinematic preview starts flat, rises in two seconds and repeats
+a 12-second crawl. Three tip centers stay planted while the fourth advances.
+No controller is needed. Prescribed USD transforms allow variable disc spacing
+and bypass dynamics. For torque experiments use the usual launch without the flag.
+
+### Experimental diagonal trot (November 23, 2026)
+
+Start the quadruped simulator above, stop both manual and crawl controllers,
+then run `python3 scripts/control_quadraped_trot_working.py` in the sourced
+workspace terminal. The pairs are front-left/rear-right and front-right/rear-left.
+There is a five-second minimum four-foot transfer between pairs. Lift/place
+ramps take 10 seconds and sweep takes 6 seconds, with inherited command rate limits.
+This is an initial interrupted-trot experiment; dynamic stability and forward
+locomotion have not been validated. A diagonal line has no positive-area static
+support polygon. Distance to that line is only a monitoring heuristic.
+Lift requires COG distance below 10 mm; distance above 25 mm, excessive speed,
+support-foot elevation, or a 20 mm body drop triggers latched recovery.
+Foot heights are contact proxies. Recovery returns toward standing commands;
+restart the controller after inspecting the cause. `/quadruped/trot_state`
+contains time, pair index, phase index, diagonal distance, COG speed, and count.
+
 ### COG-aware static crawl
 
 The working simulator now publishes a mass-weighted whole-robot center of
@@ -845,10 +950,13 @@ python3 scripts/control_quadraped_walk_working.py
 Do not run `control_quadraped_working.py` at the same time. The crawl
 controller settles the robot, evaluates every possible three-foot support
 triangle, selects the safest next swing leg, and executes shift, lift, swing,
-place, reload, and recovery phases. A bounded 12 mm support-foot correction
-actively shifts the COG toward the selected support centroid. The selected
-foot follows a measured lift--advance--lower sequence; the other legs receive
-only bounded loaded-pose corrections. The installed Isaac Sim
+place, reload, and recovery phases. The active controller targets the three-foot triangle
+incenter and permits at most 100 mm of slowly integrated virtual stance offset,
+with actual loaded-pose corrections bounded to ±0.080 N·m and ±3.5 degrees.
+It waits 15 seconds in neutral four-foot stance before applying any correction,
+and freezes correction whenever the signed stability reserve is adequate. The
+selected foot follows a measured lift--advance--lower sequence; the three
+stance legs can continue margin regulation during that sequence. The installed Isaac Sim
 Spot example was used as an architecture reference: it observes body motion
 and the previous action on each physics callback. Its learned rigid-joint
 policy was not copied. Instead, this soft controller estimates filtered planar
@@ -856,24 +964,27 @@ COG speed and uses zero-slope cubic command ramps plus an independent hard
 command-rate limiter. Lift/unload takes 20.0 s, swing takes 6.0 s, placement
 takes 20.0 s, and reload adds at least a 1.0 s
 confirmation hold. Time values are
-minimum hold/ramp times, not phase-completion triggers. Ten consecutive 30-Hz
+minimum hold/ramp times, not phase-completion triggers. Fifteen consecutive 30-Hz
 feedback samples must confirm the requested bend, foot motion, and COG speed at
-or below 0.08 m/s before the next command is issued. An unconfirmed action is
+or below 0.015 m/s before the next command is issued. An unconfirmed action is
 held indefinitely and produces a diagnostic warning instead of advancing. The
 walking-only limits are 0.020 N m/s for torque and 0.20 degrees/s for theta.
-The lift target is 0.10 N m (18 degrees), reached slowly over about 20 s. When
+The lift target is 0.30 N m (54 degrees), the theta sweep is 0.5 degrees, and
+the nominal baby step is 3 mm. When
 a leg command falls to 0.40 N m or below, the simulator disables its
 weight-bearing PI compensation and clears that leg's integrator. The airborne
 leg then tracks one direct constant-curvature equilibrium instead of bouncing
 between loaded and unloaded equilibria. Weight-bearing legs retain PI load
 compensation. A continuum foot retracts along an arc during unloading, so the
 lift confirmation permits a bounded 0.20 m planar arc while still requiring
-at least 6 mm vertical clearance, a quiet COG, and a safe support margin.
+at least 1.5 mm vertical clearance, a quiet COG, and a safe support margin.
 
-The active pre-lift support tolerance is -0.040 m and the emergency in-motion
-threshold is -0.100 m. These relatively large negative tolerances reflect the
-compliant, discretized simulation and must not be interpreted as conventional
-rigid-body static stability. `/quadruped/walk_state` publishes 20 values:
+The active pre-lift support margin is strictly positive at +0.020 m. The
+in-motion emergency reserve is +0.005 m; a 25 mm drop in settled COG height
+also causes immediate foot replacement/recovery. A negative margin is never
+accepted for lift. The red `Disk_11` foot on every leg has a dedicated physics
+material (`static friction = 3.0`, `dynamic friction = 2.5`, max combine); the
+floor uses 1.5/1.2. `/quadruped/walk_state` publishes 20 values:
 simulation time, gait/phase indices, support margin, COG xy, support-target xy,
 confirmation count, selected-leg bend, selected-foot z, planar COG speed,
 selected-leg torque/theta, desired-foot xyz, Cartesian tip error, and active
@@ -893,6 +1004,17 @@ swing and entered placement before bounded shutdown. Isaac Sim exited normally
 and no timer-only phase advance was observed. This is staged sequential crawl
 evidence, not yet a complete repeatable four-leg cycle, dynamic walking,
 hardware stability, or validation over every terrain/contact condition.
+
+November 5, 2026 stability regressions rejected the earlier claim that the
+robot was walking reliably. The failure image was reproduced as loss of COG
+reserve and stance-foot sliding. The old −40 mm lift tolerance was identified
+as unsafe. With the active positive-margin controller, one trial locked a
++15.1 mm reserve, completed lift, and entered swing; the +5 mm guard then
+replaced the foot before the COG crossed the support boundary. A final bounded
+run could establish only +11.4 mm against the active +20 mm requirement, so it
+remained in four-foot stance and did not fall. This validates fail-safe gating,
+not repeatable walking. The remaining research problem is a body/stance
+controller capable of reliably generating the required positive COG reserve.
 
 On November 2, 2026, an additional 12,000-step installed-code trial exposed a
 stale walking controller that had remained alive since October 22. Its old

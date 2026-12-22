@@ -1008,12 +1008,13 @@ static-stability margin is
 Thus positive $s$ places the projected COG inside every edge of the triangle.
 This use of projected COG and the support polygon follows the classical static
 stability treatment of quadruped creeping gaits by McGhee and
-Frank~\cite{mcghee1968}. The active lift gate is $s\geq-0.040$~m and also
-requires all support-foot centers to be below 0.08~m. The negative 15~mm value
-is superseded; the active negative 40~mm value is an engineering tolerance for
-this compliant, discretized contact model. It
-is not a literature-standard stability margin and permits a small modeled
-boundary violation.
+Frank~\cite{mcghee1968}. The active lift gate is strictly positive at
+$s\geq0.020$~m and requires all support-foot centers to remain below 0.03~m.
+During lift, swing, placement, and reload, $s<0.005$~m immediately replaces
+the foot and enters recovery. A COG-height loss greater than 0.025~m from the
+settled standing value triggers the same response. The superseded negative
+40~mm tolerance was unsafe because it explicitly permitted a lift while the
+projected COG was outside the support triangle.
 
 The discontinuous/static walking structure was additionally informed by
 Godage, Nanayakkara, and Caldwell's continuum-limb quadruped
@@ -1029,16 +1030,18 @@ the rejected fast-unload trials in this simulation.
 The separate \path{control_quadraped_walk_working.py} controller first settles
 the robot and then evaluates all four possible support triangles. It selects
 the safest admissible next leg and advances through shift, lift, swing, place,
-reload, and recovery phases. The shift phase applies a smoothly ramped,
-12~mm-bounded common support-foot offset toward the measured support centroid.
-The resulting contact reaction moves the body/COG in the required direction.
+reload, and recovery phases. The target is the measured support-triangle
+incenter, which maximizes minimum edge distance. A four-foot neutral settling
+window precedes correction. When the positive reserve is inadequate, a
+rate-limited integral correction can request up to 0.100~m virtual stance
+offset; loaded-pose commands are bounded to $\pm0.080$~N\,m and
+$\pm3.5\degrees{}$. Correction freezes once the reserve is adequate and can
+resume if swing-leg mass redistribution erodes it.
 Loaded-pose constant-curvature inversion is calibrated only after all four
-legs settle near 90\degrees{}; analytical stance corrections are then limited
-to $\pm0.020$~N\,m and $\pm0.20\degrees{}$. Unbounded absolute analytical IK
+legs settle near 90\degrees{}. Unbounded absolute analytical IK
 was rejected after it produced approximately 0.18~m lateral tip divergence in
-a mounted, load-bearing trial. If $s<-0.100$~m during lift or swing, the
-controller replaces the foot and recovers. A candidate that remains unsafe for
-20~s is replaced by the next safest candidate rather than being forced to lift.
+a mounted, load-bearing trial. A candidate that remains unsafe for 60~s is
+re-evaluated without forcing selection of a worse triangle.
 The diagnostic topic \texttt{/quadruped/walk\_state} records simulation time,
 selected leg and phase indices, signed margin, projected COG, and support
 target. The manual standing and crawl controllers must not publish
@@ -1066,19 +1069,19 @@ to 0.020~N\,m/s and theta-command rate to 0.20\degrees{}/s. Thus a delayed
 callback or phase transition cannot bypass the slow-motion envelope. The
 selected leg uses a bounded empirical local inverse: phi torque controls slow
 unloading/loading and theta controls the forward sweep. The lift equilibrium
-is 0.10~N\,m (18\degrees{} on the command-admittance scale), but the
-0.020~N\,m/s limiter makes the 0.50-to-0.10~N\,m transition take approximately
-20~s. When an applied leg command is at or below 0.40~N\,m, the simulator
+is 0.30~N\,m (54\degrees{} on the command-admittance scale). The empirical
+theta sweep is 0.5\degrees{} and the nominal Cartesian baby step is 3~mm.
+When an applied leg command is at or below 0.40~N\,m, the simulator
 clears that leg's PI integral and uses its direct equilibrium target. This
 separates the airborne and load-bearing regimes: the unloaded leg no longer
 interprets the expected loss of contact-induced bend as an error, while the
 three support legs retain load compensation. A first-order
 filter with gain 0.15 estimates planar COG
-velocity from successive COG samples. Ten consecutive 30~Hz samples must
-confirm a filtered planar COG speed no greater than 0.08~m/s and the requested
-foot geometry: at least 6~mm vertical clearance within a 0.20~m continuum-arc
-sanity bound for lift, at least 14~mm planar motion for swing, and return within
-6~mm of the recorded ground height for placement/reload. Minimum phase times
+velocity from successive COG samples. Fifteen consecutive 30~Hz samples must
+confirm a filtered planar COG speed no greater than 0.015~m/s and the requested
+foot geometry: at least 1.5~mm vertical clearance within a 0.20~m continuum-arc
+sanity bound for lift, at least 2~mm planar motion for swing, and return within
+3~mm of the recorded ground height for placement/reload. Minimum phase times
 only reject transient samples. If confirmation is absent, the command is held
 and the measured bend, foot displacement, Cartesian error, and COG speed are
 logged. The 20-field \texttt{/quadruped/walk\_state} message also includes the
@@ -1118,6 +1121,183 @@ normally. The result validates one complete sequential leg action under a
 single publisher; it does not yet establish a full four-leg gait cycle. Future
 trials must record the output of
 \texttt{pgrep -af control\_quadraped\_walk\_working.py} as a pre-run control.
+
+On November~5, 2026, GUI evidence showed that the preceding sequence was not
+repeatable walking: stance feet slid, the projected COG left the support
+triangle, and the robot collapsed while attempting to unload one leg. The
+active simulator therefore binds a dedicated physics material to each distal
+red Disc~11 foot ($\mu_s=3.0$, $\mu_d=2.5$, maximum combine); the floor uses
+$\mu_s=1.5$ and $\mu_d=1.2$. Tests then measured approximately 11~mm loss of
+support margin during a slow 0.30~N\,m unload. This measurement motivated the
+positive 20~mm pre-lift and 5~mm emergency reserves.
+
+The revised guard prevented the photographed failure. One intermediate run
+locked 15.1~mm, completed lift, and entered swing; at 5.0~mm the controller
+replaced the foot and recovered before the COG crossed an edge. In the final
+8,000-step bounded run, only 11.4~mm could be established against the active
+20~mm requirement, so all four feet remained grounded and Isaac Sim exited
+normally. This validates fail-safe refusal/recovery rather than locomotion.
+The current model has not demonstrated repeatable walking; reliable stance
+control capable of producing the required COG reserve remains open research.
+
+\subsection{Experimental diagonal-pair trot: November 23, 2026}
+The separate \path{scripts/control_quadraped_trot_working.py} alternates
+front-left/rear-right and front-right/rear-left with four-foot transfer holds.
+Lift and placement use 10~s ramps; sweep uses 6~s. The unload command is
+0.40~N\,m and the sweep is 0.5 degrees. The existing command rate limiter remains.
+Unlike the three-foot static support model, two point contacts provide no
+positive-area support polygon. Distance from projected COG to the finite
+support diagonal is therefore only an experimental heuristic, not a dynamic
+stability proof. The 10~mm entry and 25~mm recovery thresholds are engineering
+trial settings, not literature-derived stability bounds. Contact is inferred
+from foot height; ground reaction forces are not measured. Recovery is latched
+and commands a gradual return to standing. Dynamic balance and repeatable
+forward locomotion remain unvalidated.
+
+\subsection{Video reference crawl, December 18, 2026}
+The sampled views of \path{quadraped_standup_walk.avi} show a flat start
+and an arched stance. The support triangles in \path{walking_v6.mp4}
+illustrate the discontinuous gait in Figs.~6 and 8 of Godage et al.\cite{godage2012}.
+The optional \path{reference_walk_working.py} preview prescribes three
+stationary tips during swing. Each three-second step allocates one second
+to weight transfer, 1.5 seconds to swing and half a second to recentering.
+The selected rear-left, front-left, rear-right, front-right sequence,
+32~mm stride and 18~mm lift are design choices. The body center moves
+36 percent toward the stance centroid before swing. Each circular arc
+interpolates its root and tip with variable length. Prescribed transforms
+bypass contact dynamics and do not establish mass-weighted balance,
+feasible actuator commands or the inverse dynamics of Eq.~14 in the paper.
+
+\subsection{Dynamic crawl experiment, December 18, 2026}
+The \path{SOFT_PHYSICS_WALK=1} branch uses the original free body and
+four 12-disc legs. PhysX integrates gravity, friction, D6 drives and contact.
+After four seconds the controller adds opposing moments across consecutive
+discs about the proximal local X direction. A nominal command of 0.50
+requests a 90-degree servo equilibrium and adds 0.050~N\,m per interval.
+The explicit moment excludes the solver's drive reaction. This is a hybrid
+actuator experiment and does not establish torque-only locomotion.
+Filtered distal normal forces and the measured mass-weighted COG
+gate the crawl using Eq.~\eqref{eq:quadruped_support_margin}.
+An early trial tipped after unloading, reducing COG height from about
+74 to 24~mm. Its translation is excluded from gait performance.
+Static margins alone cannot detect every tipping event.
+The subsequent controller uses a 15-percent exponential update of vertical
+contact forces and a 30~Hz stance loop. Lift requires a projected margin
+above 3.5~mm for ten updates. Swing requires less than 0.05~N on the
+selected foot and more than 4~mm elevation. A failed unload after 1.8~s
+requests recovery. These thresholds are experimental settings.
+In the 1,681-step trial, lift began at 7.27~s. Rear-left force was
+2.52~N at 9~s. Recovery began at 9.10~s and COG height remained
+71.9~mm at 14~s. No step was confirmed.
+
+\subsection{Standalone reference tracking experiment}
+The new \path{run_dynamic_crawl_working.py} builds the free quadruped
+with the existing USD assembly helpers. \path{dynamic_crawl_working.py}
+samples the kinematic trajectory as a desired displacement. With the same
+leg order as the preview, the controller evaluates the minimum signed
+distance from the projected mass center to the three support edges and
+measures vertical force at each distal disc. The 32~mm advance and
+18~mm elevation are targets. The physical model retains its fixed link
+lengths. A force-mode angular servo at each D6 joint is limited to
+12~N\,m. Equal and opposite moments across successive discs supplement
+the servo, bounded to 0.04~N\,m per interval. These trial settings have
+no hardware calibration. Prescribed disc transforms are excluded.
+An intermediate headless trial detected rear-left clearance at 10.067~s.
+One control update later the signed margin was $-1.37$~mm and the
+filtered rear-left normal load was 0.040~N. The controller entered
+recovery. This demonstrates transient unloading only. The measured
+foot path diverged laterally from the desired reference.
+With a 26~mm entry threshold and force-dependent release, the 2,401-update
+trial detected clearance at 9.467~s and entered recovery at 9.667~s.
+The rear-left load had returned to 2.39~N and the margin had fallen to
+$-1.84$~mm. No full step was confirmed.
+
+\paragraph{Continuous balance correction.}
+The revised experiment projects the horizontal mass center 0.15~s ahead
+using filtered velocity. Steering responds to the smaller of the measured
+and projected margins throughout transfer and swing, targeting 35~mm.
+The prediction assumes fixed support points during the projection interval.
+To limit the outward sweep during unloading, the commanded curvature
+varies along the leg. Three proximal, six middle and two distal intervals
+receive respective offsets of $-22$, $+14$ and $-9$ degrees at full amplitude.
+Their sum is zero. This departs from uniform curvature within a leg.
+The controller retains the measured-at-release bend command briefly before
+restoring stance. Trial thresholds are empirical. The landing log separates
+pre-lift drift from displacement between force-based contact transitions.
+In a 32~s trial the rear-left foot cleared at 13.033~s and reloaded at
+13.233~s. Between those events it moved 29.9~mm forward and 34.1~mm
+laterally. Before clearance it had already moved 153.2~mm forward and
+145.6~mm laterally. The forward component alone therefore overstates
+tracking performance. The front-left attempt triggered recovery at
+23.833~s with a negative 6.75~mm margin. The revised controller limits
+the additional release to 110 degrees and requests recovery if the filtered
+load exceeds 0.4~N at this limit. In the 30~s retest, recovery began at
+22.533~s with 3.01~N on the front-left tip and a 37.4~mm support margin.
+All four feet carried load at 30~s. No complete gait cycle was observed.
+
+\paragraph{Standing vibration experiment, December 22, 2026.}
+An intermediate trial used 240~Hz physics with 64 position iterations,
+one velocity iteration and linear and angular damping settings of 20 and
+70. Rendering remains at 60~Hz. The controller samples at 30~Hz.
+For each one-second window, the diagnostic computes the root mean square
+of second position differences across time, Cartesian components and
+either 12 body disc centers or four distal centers. The metric rejects
+constant translation but includes intended acceleration and can miss
+high-frequency vibration. In the interval from 5 to 6~s, the baseline
+body and foot values were 1.878 and 1.106~mm. The revised trial measured
+0.00112 and 0.00022~mm. COG height at 6~s decreased from 131.7 to
+77.9~mm. The two standing postures therefore differ.
+Full-rate sampling exposed 3.43~mm of residual movement in that trial.
+The selected configuration uses 480~Hz and 32 position iterations with
+the same damping and one velocity iteration. During seconds 7--8 of the
+standing-only test the maximum per-axis range across all 60 disc centers
+was 1.336~mm at physics rate and 0.113~mm after sampling at 60~Hz.
+COG height was 83.3~mm. The latter sampling rate approximates display
+cadence. The test was headless. A separate 960~Hz trial with 16 position
+iterations exhibited drift and was rejected. During gait trials, horizontal
+stance-foot displacement exceeding 8~mm now requests recovery.
+
+\paragraph{Load-bearing stance, December 22, 2026.}
+The standing-only controller uses mean body-disc height as a separate
+diagnostic from whole-robot COG height. At six seconds the baseline
+measured 106.8~mm and 57.9--62.1 degrees of leg bend. Increasing the
+roll torque limit from 12 to 36~N\,m gave identical readings. The retained
+12~N\,m configuration begins at a 135-degree target after a two-second
+ramp. At 30~Hz it adds up to 0.6 degrees per update to each target
+while measured bend is below 89 degrees, capped at 166 degrees.
+This one-sided correction holds its value during overshoot. At 12~s the
+body reached 153.1~mm. Bends were 95.9, 98.0, 101.8 and 100.9 degrees
+in FL, FR, RL, RR order. Normal loads were 2.48, 2.94, 2.78 and 2.43~N.
+The last-second maximum disc range was 1.35~mm at physics rate and
+0.25~mm at display cadence. Exact 90-degree tracking remains unresolved.
+
+\paragraph{Four-foot transfer experiment.}
+The \path{SOFT_SHIFT_ONLY=1} mode retains the standing controller.
+After at least 12~s it requires body height above 140~mm, planar COG
+speed below 5~mm/s and each filtered distal load above 0.4~N.
+The measured front-left, rear-left and rear-right centers define the
+candidate support triangle. The front-right foot remains loaded.
+The signed margin uses Eq.~\eqref{eq:quadruped_support_margin}.
+Mirrored steering adjusts at up to 1.2 degrees per second.
+Thirty consecutive control samples above 3.5~mm clearance and below
+5~mm/s planar speed trigger a hold. Clearance below 3~mm resumes
+correction. Foot drift above 8~mm, a filtered load below 0.2~N or a
+15~mm COG height loss requests a gradual return to neutral steering.
+This experiment tests the projected mass center under four-foot contact.
+It cannot establish successful support after removing a contact.
+With steering limited to 2.25 degrees, the 24~s headless trial moved
+the signed margin from $-1.78$~mm at 12~s to $+4.10$~mm at 24~s.
+Hold began at 14.8~s. Final rearward displacement was 7.11~mm and
+the largest final horizontal foot displacement was 1.24~mm.
+The longer GUI log recorded a transition to abort at 27.1~s.
+The shift-only display connects the measured three-dimensional distal disc
+centers after physics updates at 60~Hz. The initial and current mass-center
+markers remain at 0.23~m for visibility. The standard angled perspective
+camera introduces parallax, so the numeric margin indicates containment.
+The 30~Hz stability computation
+continues to use the horizontal projection. The guide has no collision or mass.
+Peak displacement is the maximum planar distance from the transfer start.
+It can remain nonzero after recovery.
 
 \section{Known limitations and rejected approaches}
 \begin{enumerate}

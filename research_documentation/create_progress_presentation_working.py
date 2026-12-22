@@ -627,31 +627,108 @@ def build_deck(document, context):
                 1.2, 2.7, 9.8, MAROON)
     deck.metric(page, "30 Hz", "bend + foot feedback",
                 11.7, 2.7, 9.8, TEAL)
-    deck.metric(page, "10 samples", "required physical acknowledgement",
+    deck.metric(page, "15 samples", "required physical acknowledgement",
                 22.2, 2.7, 9.8, GOLD)
     deck.text(page, "Measured support geometry gates every leg lift", 1.4, 6.05,
               19.5, 0.7, 18, MAROON, True)
     deck.bullet_list(page, [
         "30 Hz COG, distal-foot, and bend feedback evaluates each support triangle.",
-        "A bounded 12 mm support-foot correction shifts COG before one leg lifts.",
+        "Lift requires +20 mm margin; +5 mm in motion triggers recovery.",
         "Measured bend, foot motion, and COG speed confirm every phase.",
         "Godage et al. (IROS 2012) informed the static COG/foot-path structure.",
         "Their inverse dynamics were not copied; this model uses bounded local control.",
         "Slow commands use 20/6/20 s lift/swing/place S-curve ramps.",
         "A hard 0.020 N·m/s torque and 0.20°/s theta limit prevents command jumps.",
-        "Lift uses 0.10 N·m; unloaded PI is disabled to prevent 54°↔90° bounce.",
-        "Ten samples and COG speed <= 0.08 m/s are required; failures hold safely.",
-        "After removing a stale Oct 22 controller: front-left completed; front-right entered lift.",
+        "High-friction Disk_11 feet use μs/μd = 3.0/2.5 with max combine.",
+        "Lift uses 0.30 N·m, 0.5° theta, and a 3 mm baby step.",
+        "15 samples and COG speed <= 0.015 m/s are required.",
+        "Final 8,000-step run: 11.4 mm reserve; lift safely refused.",
     ], 1.4, 7.1, 21.0, 1.2, 12.8)
     deck.rectangle(page, 23.3, 6.1, 8.6, 8.2, WHITE, 0xD7D2CC, True)
     deck.text(page, "Interpretation boundary", 23.9, 6.7, 7.4, 0.6,
               17, MAROON, True)
     deck.text(page,
-              "This validates one complete staged leg action with one publisher, not continuous "
-              "walking. The −40 mm pre-lift and −100 mm emergency margins are compliant-"
-              "simulation tolerances, not rigid-body stability standards. Dynamic "
-              "locomotion and hardware stability remain unvalidated.",
+              "The earlier walking claim was rejected after GUI collapse. The active "
+              "controller prevents unsafe lift or recovers before the COG leaves the "
+              "support triangle. This validates fail-safe gating, not repeatable walking; "
+              "reliable stance/COG control remains open research.",
               23.9, 7.8, 7.2, 5.4, 12.6, DARK)
+
+    page = deck.new_slide("Experimental Diagonal Trot", "integration")
+    deck.bullet_list(page, [
+        "Front-left + rear-right alternate with front-right + rear-left.",
+        "Four-foot transfer holds separate diagonal motions.",
+        "10 s lift/place, 6 s sweep; existing command rate limits remain.",
+        "0.40 N m unload and 0.5 degree sweep are initial trial commands.",
+        "COG-to-diagonal distance gates entry and recovery.",
+        "Two point contacts do not provide a positive-area static support polygon.",
+        "Foot height is a contact proxy; recovery returns to stance and latches.",
+        "Stable dynamic trotting and forward locomotion remain unvalidated.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
+    page = deck.new_slide("Video reference crawl", "kinematics")
+    deck.bullet_list(page, [
+        "Godage et al. (2012), Figs. 6 and 8 inspired the standing and walking sequence.",
+        "After a two-second rise, the body shifts toward three planted tips.",
+        "Rear left, front left, rear right and front right each advance 32 mm.",
+        "The selected 18 mm lift and 12 s cycle are design settings.",
+        "Variable-length circular arcs prescribe all disc poses in Isaac Sim.",
+        "Contact stability and torque feasibility remain open questions.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
+    page = deck.new_slide("Dynamic crawl experiment", "integration")
+    deck.bullet_list(page, [
+        "PhysX integrates the existing 12-disc legs, body, gravity and ground contact.",
+        "Opposing moments supplement the bend servos after initial settling.",
+        "A 90 degree stance command adds 0.050 N m per interval.",
+        "Measured center of gravity and foot forces govern the step sequence.",
+        "An early trial tipped from 74 to 24 mm center-of-gravity height.",
+        "Forward displacement during collapse is excluded from gait results.",
+        "Repeatable locomotion remains unverified.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
+    page = deck.new_slide("Tracking the video reference in PhysX", "integration")
+    deck.bullet_list(page, [
+        "A standalone runner assembles the existing 12-disc limbs.",
+        "The reference supplies a 32 mm advance and 18 mm lift target.",
+        "Gravity and ground contact determine the actual disc positions.",
+        "Torque-limited joint drives and opposing moments bend the legs.",
+        "Contact force and foot height must both confirm clearance.",
+        "Rear-left forward travel between contact transitions measured 29.9 mm.",
+        "Pre-lift drift was 153 mm forward and 146 mm lateral.",
+        "The front-left attempt did not complete. A full crawl remains unverified.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
+    page = deck.new_slide("Standing vibration in the dynamic crawl", "integration")
+    deck.bullet_list(page, [
+        "480 Hz physics, 32 position iterations and one velocity iteration.",
+        "Linear damping 20 and angular damping 70 apply to the standalone runner.",
+        "At 7–8 s, maximum disc center range along one axis was 1.34 mm.",
+        "Sampling the same motion at 60 Hz gave a 0.11 mm range.",
+        "Standing COG height decreased from 131.7 to 83.3 mm at 6 s.",
+        "The headless test shows residual vibration above display frequency.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
+    page = deck.new_slide("Load-bearing stance", "integration")
+    deck.bullet_list(page, [
+        "Tripling the torque cap left the six-second baseline unchanged.",
+        "The stand-only controller increases bend commands under load.",
+        "Mean body height reached 153.1 mm at 12 seconds.",
+        "All four feet carried load, ranging from 2.43 to 2.94 N.",
+        "Measured bends of 95.9–101.8 degrees exceed the 90 degree goal.",
+        "Maximum disc range during the last second was 1.35 mm at physics rate.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
+    page = deck.new_slide("Four-foot weight transfer", "integration")
+    deck.bullet_list(page, [
+        "Front-left, rear-left and rear-right feet define the target triangle.",
+        "The front-right foot stays loaded throughout the trial.",
+        "From 12 to 24 s, signed COG margin changed from −1.78 to +4.10 mm.",
+        "Hold began at 14.8 s. A longer GUI run entered abort at 27.1 s.",
+        "The cyan triangle follows three distal disc centers in 3D at 60 Hz.",
+        "COG moved 7.11 mm rearward. Final maximum foot drift was 1.24 mm.",
+        "Balance after lifting the front-right leg remains untested.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
 
     page = deck.new_slide("Next Research Steps", "forward plan")
     steps = [

@@ -8,6 +8,7 @@ from isaacsim import SimulationApp
 
 
 HEADLESS = os.environ.get("SOFT_QUADRUPED_HEADLESS", "0") == "1"
+WALK = os.getenv("SOFT_PHYSICS_WALK") == "1"
 MAX_SIMULATION_STEPS = int(
     os.environ.get("SOFT_QUADRUPED_MAX_STEPS", "0")
 )
@@ -18,7 +19,7 @@ from isaacsim.core.api import World
 from isaacsim.core.prims import RigidPrim
 from isaacsim.core.utils.viewports import set_camera_view
 from omni.physx import get_physx_interface
-from pxr import Gf, PhysxSchema, Sdf, UsdGeom, UsdPhysics
+from pxr import Gf, PhysxSchema, Sdf, UsdGeom, UsdPhysics, UsdShade
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Float64, Float64MultiArray
@@ -63,9 +64,12 @@ BODY_MIDPOINT = 0.1675
 BODY_END_X = 0.1375
 BLUE_END_OFFSET = 0.03
 INITIAL_HEIGHT = 1.0
-FLOOR_STATIC_FRICTION = 0.9
-FLOOR_DYNAMIC_FRICTION = 0.9
+FLOOR_STATIC_FRICTION = 1.5
+FLOOR_DYNAMIC_FRICTION = 1.2
 FLOOR_RESTITUTION = 0.0
+FOOT_STATIC_FRICTION = 3.0
+FOOT_DYNAMIC_FRICTION = 2.5
+FOOT_PHYSICS_MATERIAL_PATH = f"{ROBOT_PATH}/FootPhysicsMaterial"
 # 120 Hz is sufficient for the stiff, damped joint model and halves the GUI
 # physics workload relative to the former 240 Hz configuration.  This keeps
 # displayed motion much closer to real time on the same machine.
@@ -271,6 +275,7 @@ class QuadrupedHybridSubscriber(Node):
             self._last_requested_bends[limb_name] = requested_total_bend
             unloaded_leg = (
                 limb_name != "body"
+                and not WALK
                 and abs(float(drive_targets[0][1][0]))
                 <= UNLOADED_COMPENSATION_MAX_TORQUE
             )
@@ -534,6 +539,30 @@ def add_fixed_attachment(stage, name, body_0_path, body_1_path):
     joint.CreateCollisionEnabledAttr().Set(False)
 
 
+def bind_foot_physics_material(stage, leg_paths):
+    """Give each distal red foot a high-friction stance contact."""
+    material = UsdShade.Material.Define(
+        stage, FOOT_PHYSICS_MATERIAL_PATH
+    )
+    material_api = UsdPhysics.MaterialAPI.Apply(material.GetPrim())
+    material_api.CreateStaticFrictionAttr().Set(FOOT_STATIC_FRICTION)
+    material_api.CreateDynamicFrictionAttr().Set(FOOT_DYNAMIC_FRICTION)
+    material_api.CreateRestitutionAttr().Set(FLOOR_RESTITUTION)
+    physx_material = PhysxSchema.PhysxMaterialAPI.Apply(material.GetPrim())
+    physx_material.CreateFrictionCombineModeAttr().Set("max")
+    physx_material.CreateImprovePatchFrictionAttr().Set(True)
+
+    for leg_path in leg_paths.values():
+        foot_prim = stage.GetPrimAtPath(f"{leg_path}/Disk_11")
+        if not foot_prim.IsValid():
+            raise RuntimeError(f"Missing distal foot: {leg_path}/Disk_11")
+        UsdShade.MaterialBindingAPI.Apply(foot_prim).Bind(
+            material,
+            UsdShade.Tokens.strongerThanDescendants,
+            "physics",
+        )
+
+
 def main():
     world = World(
         stage_units_in_meters=1.0,
@@ -607,6 +636,12 @@ def main():
             axial_rotation,
         )
 
+    if not WALK and os.getenv("SOFT_REFERENCE_WALK") == "1":
+        from reference_walk_working import replay
+        replay(stage, simulation_app, body_path, leg_paths, MAX_SIMULATION_STEPS)
+        simulation_app.close()
+        return
+
     # Leave every limb dynamic so the robot is not suspended in world space.
     configure_limb(
         stage,
@@ -616,6 +651,7 @@ def main():
     )
     for leg_path in leg_paths.values():
         configure_limb(stage, leg_path, keep_foot_fixed=False)
+    bind_foot_physics_material(stage, leg_paths)
 
     # Two fixed leg attachments at each end disk of the body limb.
     for side_name in ("FrontLeft", "FrontRight"):
@@ -644,6 +680,7 @@ def main():
                 RigidPrim(
                     prim_paths_expr=f"{ROBOT_PATH}/{usd_name}/Disk_.*",
                     name=f"{ros_name}_disks",
+                    track_contact_forces=WALK and ros_name != "body",
                     reset_xform_properties=False,
                 )
         )
@@ -659,6 +696,9 @@ def main():
             )
         )
 
+    if WALK:
+        from physics_walk_working import Walker
+        walker = Walker(disk_views, virtual_link_views)
     world.reset()
     zero_sleep_thresholds = np.zeros(
         DISK_COUNT_PER_LIMB, dtype=np.float32
@@ -710,6 +750,8 @@ def main():
     print(f"Joint bend limits : +/-{MAX_BEND_DEGREES} degrees")
     print(f"Floor static mu   : {FLOOR_STATIC_FRICTION}")
     print(f"Floor dynamic mu  : {FLOOR_DYNAMIC_FRICTION}")
+    print(f"Foot static mu    : {FOOT_STATIC_FRICTION} (max combine)")
+    print(f"Foot dynamic mu   : {FOOT_DYNAMIC_FRICTION} (max combine)")
     print(f"Floor restitution : {FLOOR_RESTITUTION}")
     print(f"Physics frequency : {PHYSICS_FREQUENCY_HZ} Hz")
     print(f"Solver pos iters  : {SOLVER_POSITION_ITERATIONS}")
@@ -743,9 +785,12 @@ def main():
     while simulation_app.is_running():
         rclpy.spin_once(hybrid_subscriber, timeout_sec=0.0)
         if world.is_playing():
-            hybrid_subscriber.update_drive_targets(
-                1.0 / PHYSICS_FREQUENCY_HZ
-            )
+            if WALK:
+                walker.step(simulation_steps, 1.0 / PHYSICS_FREQUENCY_HZ)
+                for name, torque, theta in zip(LEG_NAMES, walker.commands, walker.theta):
+                    for j, (command, *_) in enumerate(hybrid_subscriber._drive_targets[name]):
+                        command[:] = (torque, -theta if j and j % 2 == 0 else theta)
+            hybrid_subscriber.update_drive_targets(1.0 / PHYSICS_FREQUENCY_HZ)
             world.step(render=False)
             physx_interface.update_transformations(False, True, True)
             simulation_steps += 1
