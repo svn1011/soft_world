@@ -832,6 +832,9 @@ to hold stance, or `--headless --seconds 17` to test three walking cycles.
 Pause then Play resumes the current step. Stop then Play resets the
 physics views and starts a fresh stand-up sequence in the same window.
 
+Each of the 60 discs contributes 10 g. The rigid trunk and each leg
+weigh 120 g apiece, for a simulated total of 600 g. The foot pads do
+not add separate mass. The controller prints the PhysX mass at startup.
 The 12-disc legs use 11 bending hinges each. The controller sends bounded
 φ torques from joint feedback at 480 Hz. Four axial θ position drives aim
 the bending planes. The gait planner in `scripts/torque_gait_working.py`

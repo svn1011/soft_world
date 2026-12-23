@@ -1085,3 +1085,8 @@ Planner continuity checks passed. Interactive playback unverified.
 One-second step trial, 17 s headless, fast_walk_trial_working.csv.
 5 to 17 s trunk displacement (+94.9,+3.0) mm. All 12 mid-swing loads
 zero on selected foot. Peak command 1.047 Nm. Six unit tests passed.
+
+10 g disc model. PhysX mass 0.600 kg, 17 s headless, disc10_walk_trial_working.csv.
+Trunk delta from 5 to 17 s (+100.6,+2.9) mm. All twelve midpoints showed
+zero selected foot load and three positive support loads. Peak commanded
+hinge torque 0.879 Nm. Seven unit tests passed.

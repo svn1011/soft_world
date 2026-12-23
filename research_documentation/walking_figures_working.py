@@ -37,6 +37,7 @@ def read(name,T):
           np.sort(loads,axis=0)[1].min())
     return b
 
+current=read('disc10',1)
 fast=read('fast',1)
 slow=read('continuous',3)
 fig,ax=plt.subplots(1,2,figsize=(7.1,2.65),layout="constrained")
@@ -100,8 +101,39 @@ save(fig,'trunk_motion')
 fig,axes=plt.subplots(4,1,figsize=(7,4),sharex=True,layout='constrained')
 for i,(a,l) in enumerate(zip(axes,['RL','FL','RR','FR'])):
     for k in range(i,12,4):a.axvspan(k,k+1,color='#DAEFED')
-    a.plot(fast['time_s']-5,fast[l+'_load_N'],'o-',ms=2.6,lw=1.25,color=ink)
-    a.set(ylabel=l+' (N)',yticks=[0,3,6],ylim=(-.4,6.5),xlim=(0,12),xticks=range(13))
+    a.plot(current['time_s']-5,current[l+'_load_N'],'o-',ms=2.6,lw=1.25,color=ink)
+    a.set(ylabel=l+' (N)',yticks=[0,1.5,3],ylim=(-.22,3.4),xlim=(0,12),xticks=range(13))
     a.grid(axis='y',color='#dce6e9',lw=.6)
 axes[-1].set_xlabel('Time since walking began (s)')
 save(fig,'foot_loads')
+
+# Aligned time axes show the transient and all three cycles of the 600 g run.
+t=current['time_s']-5
+fig,axes=plt.subplots(3,1,figsize=(7,4.45),sharex=True,layout='constrained')
+for a,key,label,col in zip(axes,'xyz',['Forward (mm)','Lateral (mm)','Height (mm)'],[teal,red,ink]):
+    v=current['trunk_'+key+'_mm'].copy()
+    if key!='z':
+        v-=v[0]
+    a.set(xlim=(0,12),xticks=range(13),ylabel=label)
+    a.axvspan(4,8,color='#edf2f5')
+    a.grid(axis='y',color='#dce6e9',lw=.6)
+    a.plot(t,v,'o-',ms=2.8,lw=1.35,color=col)
+    a.scatter(t[::16],v[::16],color=col,s=28,zorder=4,clip_on=False)
+axes[0].plot([0,12],[0,96],ls='--',lw=1.1,color=ink,label='Nominal mean advance')
+axes[0].legend(loc='upper left',fontsize=8,frameon=False)
+axes[1].axhline(0,lw=.6,color=ink)
+axes[-1].set_xlabel('Time since walking began (s)')
+save(fig,'disc10_trunk')
+
+fig,axes=plt.subplots(2,2,figsize=(7,3.2),sharex=True,sharey=True,layout='constrained')
+for k,(a,l,title) in enumerate(zip(axes.flat,['RL','FL','RR','FR'],
+        ['Rear left','Front left','Rear right','Front right'])):
+    for j in range(k,12,4):
+        a.axvspan(j,j+1,color='#daefed')
+    a.plot(t,current[l+'_z_mm'],'o-',ms=2.4,lw=1.2,color=ink)
+    a.scatter(t[2+4*k::16],current[l+'_z_mm'][2+4*k::16],color=red,s=20,zorder=3)
+    a.set(title=title,ylim=(12,33),yticks=[15,20,25,30],xlim=(0,12),xticks=range(0,13,2))
+    a.grid(axis='y',lw=.6,color='#dce6e9')
+fig.supylabel('Pad center height (mm)',fontsize=9)
+fig.supxlabel('Time since walking began (s)',fontsize=9)
+save(fig,'disc10_pads')

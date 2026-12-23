@@ -3,10 +3,17 @@ import unittest
 
 import numpy as np
 
-from scripts.torque_gait_working import commands, targets, PERIOD, SEQUENCE, SIDE, WEIGHTS
+from scripts.torque_gait_working import (commands, targets, PERIOD, SEQUENCE, SIDE, WEIGHTS,
+                                        MASS, N, TRUNK_MASS, TRUNK_INERTIA)
 
 
 class TorqueGait(unittest.TestCase):
+    def test_disc_mass_budget(self):
+        self.assertAlmostEqual(MASS, .010)
+        self.assertAlmostEqual(TRUNK_MASS, .120)
+        self.assertAlmostEqual(TRUNK_MASS+len(SIDE)*(N+1)*MASS, .600)
+        np.testing.assert_allclose(TRUNK_INERTIA, [1.35e-5, .00090099, .00090099])
+
     def test_smooth_handoffs(self):
         def joints(t):
             q, theta, _ = commands(t)

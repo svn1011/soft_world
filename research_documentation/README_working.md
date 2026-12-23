@@ -4,6 +4,8 @@
 [LaTeX source](soft_world_research_working.tex). The report covers the
 free-base quadruped, its 44 torque-controlled bend joints and four
 position-controlled steering joints, and the one- and three-second gait trials.
+The current 600 g model is recorded in `disc10_walk_trial_working.csv`.
+The earlier cadence comparison used a 1.216 kg robot.
 
 ## Build the report
 
@@ -14,7 +16,7 @@ cd research_documentation
 latexmk -pdf -interaction=nonstopmode -halt-on-error soft_world_research_working.tex
 ```
 
-For Overleaf, upload the working source and the four figure PDFs together
+For Overleaf, import `walking_overleaf_working.zip` or upload the source and six figure PDFs together
 at the project root. Select soft_world_research_working.tex as the main
 document and compile with pdfLaTeX. The bibliography is embedded.
 
@@ -22,6 +24,8 @@ document and compile with pdfLaTeX. The bibliography is embedded.
 - gait_plan_working.pdf
 - trunk_motion_working.pdf
 - foot_loads_working.pdf
+- disc10_trunk_working.pdf
+- disc10_pads_working.pdf
 
 ## Verify the analysis
 
@@ -32,8 +36,10 @@ python3 -m unittest discover -s test -p 'test_torque_gait_working.py'
 python3 research_documentation/walking_figures_working.py
 ```
 
-The figure script reads the current planner and the two continuous trial
+The figure script reads the current planner and three continuous trial
 CSVs. It checks the recorded time grid, swing order and midpoint loads.
+Figure 3 compares the two original 1.216 kg trials. Figures 4–6 show
+foot loads, trunk motion and foot heights for the 600 g trial.
 The CSVs contain rounded observations recorded at 4 Hz. Keep them unchanged
 and save new trials under distinct names. See validation_record_working.txt
 for the peak torque and historical tests.

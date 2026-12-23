@@ -41,7 +41,7 @@ Texas A\&M University
 \sub{Abstract}
 Can a quadruped with segmented compliant legs follow a continuous crawl when joint actuation and ground contact alone move the trunk? This study tests a free-base model with four twelve-disc legs. Each leg has eleven torque-controlled bending hinges and one position-controlled steering axis. A periodic planner assigns foot trajectories, and a two-parameter inverse kinematic model converts each trajectory into joint references. PhysX integrates the response under gravity.
 
-Two headless trials used hemispherical feet and the same nominal 32~mm stride. Reducing the step period from three seconds to one increased mean forward speed from 2.66 to 7.91~mm/s. The faster trial advanced 94.9~mm in twelve simulated seconds. At all twelve sampled swing midpoints the designated foot registered zero vertical load while the other three carried positive loads. Net lateral drift increased from 1.5 to 3.0~mm. Each condition was run once. The evidence supports short, level-ground walking in simulation. It leaves disturbance recovery, performance on uneven surfaces and hardware transfer open.
+The current robot has 60 discs of 10~g each. In a headless level-ground trial, it advanced 100.6~mm in twelve simulated seconds against a 96~mm plan. Mean forward speed was 8.38~mm/s and net lateral drift was 2.9~mm. At each of twelve swing midpoints the designated foot registered zero vertical load and the other three carried positive loads. Two earlier runs with a 1.216~kg robot provide a separate cadence comparison. Each condition was run once. Disturbance recovery, performance on uneven surfaces and hardware transfer remain open questions.
 
 \vfill
 {\color{wine}\rule{\linewidth}{.8pt}}
@@ -73,7 +73,7 @@ World $x$ points forward, $y$ points left and $z$ points upward. The legs are fr
 \plotfile{geometry}{Nominal geometry from the planner. A shows the top view with the trunk in dark blue and the feet in maroon. B compares the twelve disc centers in the local bending plane. The curves are computed references.}
 
 \sub{Bodies and joints}
-The trunk is one rigid link with twelve visible ribs. The legs add 48 rigid links. There are 44 bending hinges and four steering joints, in addition to the six unconstrained base motions. The assigned mass is $0.64+48(0.012)=1.216$~kg. The nominal weight at $g=9.81$~m/s$^2$ is 11.93~N.
+The trunk is one rigid link with twelve visible ribs. The legs add 48 rigid links. There are 44 bending hinges and four steering joints, in addition to the six unconstrained base motions. Each disc contributes 10~g. The trunk and each leg contribute 120~g each. The total is $60(0.010)=0.600$~kg, or 5.886~N at $g=9.81$~m/s$^2$.
 
 \begin{center}\small
 \begin{tabular}{@{}p{.41\linewidth}p{.53\linewidth}@{}}
@@ -84,7 +84,7 @@ Visible disc radius and thickness & 15~mm and 7~mm\\
 Intermediate collision radius & 10~mm, spherical approximation\\
 Foot contact & 15~mm radius hemisphere, convex hull\\
 Joint limits & Bending $\pm30^\circ$, steering $\pm65^\circ$\\
-Trunk principal inertias & $(0.00012,0.0041,0.0041)$~kg\,m$^2$\\
+Trunk principal inertias & $(0.0000135,0.00090099,0.00090099)$~kg\,m$^2$\\
 Armature per revolute joint & 0.002~kg\,m$^2$\\
 Ground material & Static friction 1.3, dynamic friction 1.0, zero restitution\\
 \bottomrule
@@ -213,12 +213,14 @@ The program rejects nonfinite efforts. After five seconds it checks trunk height
 
 \topic{Experimental design and measurements}
 \sub{Conditions}
-Both continuous trials start with five seconds of standing preparation. Each then runs twelve steps on level ground with the hemispherical pads. The three-second baseline ends at 41~s. The current one-second trial ends at 17~s. The startup blend lasts half of the corresponding step period. These are two recorded runs, one per condition.
+The two original cadence trials used a 640~g trunk and 12~g leg discs, totaling 1.216~kg. Both trials start with five seconds of standing preparation. Each then runs twelve steps on level ground with the hemispherical pads. The three-second baseline ends at 41~s. The current one-second trial ends at 17~s. The startup blend lasts half of the corresponding step period. These are two recorded runs, one per condition.
 
 The earlier segmented controller devoted 0.85~s to transfer, 1.30~s to swing and 0.85~s to redistribution. It also changed working height during transfer. Its spherical-pad data remain available as a historical record. The speed comparison below uses the two continuous hemispherical-pad trials to avoid mixing contact geometries.
 
 \sub{Sampling and analysis}
-The recorder prints data every 120 physics ticks. Its 0.25~s interval yields 68 rows in the current file and 164 rows in the baseline. A row includes simulation time, the most recent planned swing index, trunk position and quaternion, four foot loads, and pad-center $x$ and $z$ positions. The controller updates the plan before a physics step and reports the resulting state afterward. A boundary row can therefore carry the preceding swing label.
+The revised 600~g trial uses the same one-second timing and 17~s run duration. Its mass and inertia differ from the original cadence trials.
+
+The recorder prints data every 120 physics ticks. Its 0.25~s interval yields 68 rows in the fast file and 164 rows in the baseline. A row includes simulation time, the most recent planned swing index, trunk position and quaternion, four foot loads, and pad-center $x$ and $z$ positions. The controller updates the plan before a physics step and reports the resulting state afterward. A boundary row can therefore carry the preceding swing label.
 
 For walking onset $t_0=5$~s and final time $t_f$, compute
 \begin{align}
@@ -236,12 +238,12 @@ Here $B$ denotes the trunk. Net drift $\Delta y$ differs from the planned side-t
 \item \textbf{Smoothness.} Numerical checks examine reference continuity. Recorded trunk height describes body excursion at sampled times. Neither measure resolves high-frequency vibration at a 4~Hz logging rate.
 \end{itemize}
 
-\topic{Results for forward progress and drift}\label{sec:results}
+\topic{Cadence comparison for the 1.216 kg model}\label{sec:results}
 The faster gait covered 94.9~mm in twelve seconds of walking. The baseline covered 95.8~mm in 36 seconds. The speed ratio was 2.97. Most of the gain came from completing the same sequence sooner.
 \begin{center}\small
 \begin{tabular}{@{}lrr@{}}
 \toprule
-Measurement & Baseline & Current\\\midrule
+Measurement & 3 s steps & 1 s steps\\\midrule
 Period per step (s) & 3.00 & 1.00\\
 Cycle increments (mm) & 30.3, 32.7, 32.8 & 29.9, 32.5, 32.5\\
 Forward displacement (mm) & 95.8 & 94.9\\
@@ -251,21 +253,78 @@ Net leftward drift (mm) & 1.5 & 3.0\\
 \bottomrule
 \end{tabular}
 \end{center}
-\plotfile{trunk_motion}{Measured trunk coordinates sampled at 4~Hz. The upper traces begin at each run's walking onset. The lower trace shows world-frame lateral position for the faster gait. The repeated fore-aft reversals accompany planned weight transfer.}
+\plotfile{trunk_motion}{Original 1.216~kg trials at 4~Hz. The upper traces begin at each run's walking onset. The lower trace shows world-frame lateral position for the faster gait. The repeated fore-aft reversals accompany planned weight transfer.}
 
 \sub{Cycle-to-cycle interpretation}
 In the faster run, trunk $x$ was 0.2, 30.1, 62.6 and 95.1~mm at the four cycle boundaries. The first cycle included the transition from standing. Each subsequent cycle advanced 32.5~mm. The trunk height ranged from 175.2 to 176.8~mm in the final two cycles. These observations describe one run. They cannot estimate variability between independent starts.
 
-\topic{Results for foot contact and actuator demand}\label{sec:loads}
-\plotfile{foot_loads}{Vertical pad loads in the faster trial. Shaded intervals identify planned swings. Dots indicate recorded samples. The connecting segments help trace the sequence and do not locate exact contact transitions.}
+\topic{Foot contact for the 600 g model}\label{sec:loads}
+\plotfile{foot_loads}{Vertical pad loads from the 10~g disc trial. Green bands show the scheduled swing of each leg. Dots are 4~Hz samples. Connecting lines do not locate exact contact transitions.}
 
-\sub{Evidence of stepping}
-At all twelve midpoints the designated foot registered 0.00~N at the available precision. The other three pad loads ranged from 0.89 to 5.66~N. The swinging pad center reached 21.7~mm at the first midpoint and 27.0--27.9~mm at the remaining eleven. Loaded centers were near 15~mm. A hemisphere can rotate, so its center height alone does not give exact ground clearance.
+\sub{Load transfer}
+At the start of walking, the four recorded loads were 1.51, 1.49, 1.44 and 1.45~N in FL, FR, RL and RR order. Their sum of 5.89~N agrees with the nominal weight of 5.886~N at the recorded precision.
 
-Across the run the FL, FR, RL and RR centers advanced 94.0, 96.5, 94.7 and 97.6~mm respectively. Combined with the load sequence, these displacements support the interpretation that the robot took alternating steps. Some movement can arise from rolling or slipping during stance.
+At all twelve midpoints the designated foot registered 0.00~N. The other three loads ranged from 0.36 to 2.79~N. At the first rear-left midpoint, for example, the front-left and rear-right pads carried 2.50 and 2.64~N, while the front-right pad carried 0.73~N. The two diagonal supports carried most of the measured load.
 
 \sub{Effort and energy}
-The runtime recorded a peak absolute commanded hinge effort of 1.047~N\,m in the fast trial, about 70\% of the 1.5~N\,m bound. The source is the run summary in \path{validation_record_working.txt}. The CSV does not contain torque traces. Estimating positive actuator work would require synchronized torque and angular velocity samples, for example $W^+=\int\sum_i\max(0,\tau_i\dot q_i)\,dt$ over all actuated axes. Peak effort alone gives no measure of energy efficiency.
+The peak absolute commanded bending torque was 0.879~N\,m, about 59\% of the 1.5~N\,m limit. The original 1.216~kg trial at the same cadence reached 1.047~N\,m. Both peaks come from \path{validation_record_working.txt}. The CSVs contain no torque histories. Estimating positive actuator work would require synchronized torque and angular velocity samples, for example $W^+=\int\sum_i\max(0,\tau_i\dot q_i)\,dt$. Peak effort alone gives no measure of energy efficiency.
+
+\topic{Revised mass distribution and walking trial}
+The updated robot assigns 10~g to each of the 60 discs. The central body remains one rigid link. The twelve trunk discs contribute the same mass as one twelve-disc leg. The pads share the distal link mass. There is no additional allowance for tubing, actuators or electronics.
+
+\sub{Trunk inertia}
+For uniform coaxial discs of radius $r=15$~mm, thickness $h=7$~mm and mass $m=0.010$~kg, the centers lie at $x_i=(i-5.5)p$ for $i=0,\ldots,11$. With $M=12m$, the parallel-axis theorem gives
+\[
+ I_x=Mr^2/2,\qquad I_y=I_z=M(3r^2+h^2)/12+m\sum_i x_i^2 .
+\]
+The implementation uses meters. Leg link inertias retain the existing spherical approximation with the revised mass. The controller gains, armature, timing and foot geometry remain unchanged.
+
+\sub{Recorded verification}
+PhysX reported a total mass of 0.600~kg. The 17~s headless trial in \path{disc10_walk_trial_working.csv} included 5~s of preparation and 12~s of walking.
+\begin{center}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+Time (s) & Trunk $x$ (mm) & Trunk $y$ (mm) & Trunk $z$ (mm)\\\midrule
+5 & 0.1 & $-3.8$ & 187.7\\
+9 & 32.7 & $-2.2$ & 177.1\\
+13 & 66.7 & $-1.5$ & 177.1\\
+17 & 100.7 & $-0.9$ & 177.1\\\bottomrule
+\end{tabular}
+\end{center}
+Forward travel was 100.6~mm, averaging 8.38~mm/s. Net lateral drift was 2.9~mm. At all twelve midpoints the selected foot registered zero vertical load and the other feet registered positive loads. Peak commanded hinge torque was 0.879~N\,m.
+
+The robot exceeded its nominal travel by 4.6~mm. The lighter model changed both mass distribution and inertia. One run cannot identify the separate effects of these changes or establish an improvement in tracking accuracy.
+
+\topic{Measured motion of the 600 g quadruped}
+\plotfile{disc10_trunk}{Measured trunk position at 4~Hz. Horizontal displacements are relative to the start of walking. Height is measured from the ground. Large dots mark cycle boundaries and shading identifies the second cycle. The dashed line represents 8~mm/s mean advance without the planned sway.}
+
+\sub{Where the extra travel occurred}
+The first cycle advanced 32.6~mm. Each subsequent cycle advanced 34.0~mm. The three contributions to the 4.6~mm overshoot were therefore 0.6, 2.0 and 2.0~mm. Most of the excess accumulated after the initial transition from standing.
+
+\sub{Sway and drift}
+The world-frame lateral coordinate ranged from $-35.1$ to $+30.1$~mm. The resulting 65.2~mm peak-to-peak sway is much larger than the 2.9~mm net shift between the first and last samples. A small final offset can coexist with substantial side-to-side weight transfer.
+
+\sub{Height after the first cycle}
+From simulation time 9 to 17~s, sampled trunk height ranged from 176.6 to 177.5~mm. This 0.9~mm range excludes the initial change in working depth. Faster fluctuations may fall between samples.
+
+\topic{Foot motion during the 600 g trial}
+\plotfile{disc10_pads}{Foot-link center heights in swing order. The shaded windows mark planned swings. Maroon dots mark the same midpoints used for the contact-force analysis in Figure~4. Each panel uses the same vertical scale.}
+
+\sub{Lift and reloading}
+The rear-left center reached 26.8~mm at the first swing midpoint. The other eleven midpoints ranged from 29.8 to 30.4~mm. The first swing overlaps the transition into the walking posture. At the final sample all four pad centers were at 14.7~mm and each pad carried positive load. Pad rotation changes the distance between the center and the lowest surface point, so these heights do not directly measure clearance.
+
+\sub{Net pad travel}
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Foot & Start $x$ (mm) & End $x$ (mm) & Advance (mm)\\\midrule
+Front left & 137.6 & 237.7 & 100.1\\
+Front right & 137.5 & 239.1 & 101.6\\
+Rear left & $-137.4$ & $-37.0$ & 100.4\\
+Rear right & $-137.5$ & $-35.4$ & 102.1\\\bottomrule
+\end{tabular}
+\end{center}
+All four feet advanced within 1.5~mm of the trunk's net displacement. The load and height traces support sequential stepping. Measuring how much travel came from stance slip would require contact-point velocities and more frequent sampling.
 
 \topic{Discussion and conclusions}
 \sub{Why the revised gait looks different}
@@ -284,7 +343,7 @@ The earlier validation record reports a sampled trunk-height range of 16.8~mm fo
 First, log link centers, foot contact locations and ground forces at physics rate. Compare projected mass center and edge clearance with the nominal swing schedule. Second, conduct repeated runs at several periods while independently varying payload and friction. Record failed trials, stance slip, minimum clearance and energy per distance. Third, compare a physical limb's measured torque--curvature response with the simulated hinge law before using these gains on hardware.
 
 \sub{Conclusion}
-The free-base quadruped completed three continuous cycles at one second per step. It advanced 94.9~mm against a 96~mm plan, with measured unloading on each scheduled leg. The principal open question is whether the same controller can preserve support when contact timing departs from the planned sequence.
+At one second per step, the 600~g robot advanced 100.6~mm in three cycles against a 96~mm plan. The original 1.216~kg model advanced 94.9~mm. The principal open question is whether the same controller can preserve support when contact timing departs from the planned sequence.
 
 \topic{Reproducing the experiment}
 Use the Isaac Sim Python environment from the repository root. The commands assume the installation is under the user's home directory. Substitute the local installation path if necessary. These scripts use no ROS node or prebuilt limb asset.
@@ -311,7 +370,8 @@ File & Purpose\\\midrule
 \path{torque_gait_working.py} & Timing, shape basis, inverse solution\\
 \path{torque_quadruped_working.py} & Physics, sensing and actuation\\
 \path{test_torque_gait_working.py} & Endpoint, limit and continuity checks\\
-\path{fast_walk_trial_working.csv} & Current one-second trial\\
+\path{disc10_walk_trial_working.csv} & Current 1 s trial, 600 g\\
+\path{fast_walk_trial_working.csv} & Original 1 s trial, 1.216 kg\\
 \path{continuous_walk_trial_working.csv} & Three-second continuous baseline\\
 \path{torque_walk_trial_working.csv} & Earlier spherical-pad experiment\\
 \path{walking_figures_working.py} & Plot generation and midpoint checks\\
@@ -329,7 +389,7 @@ python3 walking_figures_working.py
 latexmk -pdf soft_world_research_working.tex
 \end{verbatim}
 \end{small}
-To reproduce the slower condition, use a separate checkout with \texttt{PERIOD = 3.0} and a 41~s duration. Record the software revision, physics settings and machine configuration. Changing run duration alone leaves the cadence unchanged.
+For the original cadence comparison, use revision 31e6074 with the original masses and inertias. For its slower condition, use \texttt{PERIOD = 3.0} and a 41~s duration. Record the software revision, physics settings and machine configuration. Changing run duration alone leaves the cadence unchanged.
 
 \clearpage
 \section*{References and evidence guide}
@@ -364,7 +424,7 @@ On the stability properties of quadruped creeping gaits.
 \sub{Reading the measurements}
 The archived records contain rounded terminal values. Positions are in millimeters, loads in newtons and time in seconds. Orientations use scalar-first quaternions. Leg indices 0, 1, 2 and 3 correspond to FL, FR, RL and RR. A value of $-1$ denotes a planned stance interval. Foot loads provide the independent contact observation.
 
-The main numerical comparisons use the two continuous trial CSVs. The earlier segmented timing comparison, peak torque and timeline tests rely on the validation record. The theoretical curves in Figures 1 and 2 are generated directly from the planner. Figures 3 and 4 use sampled physics outputs.
+The cadence comparison uses the original two continuous trial CSVs. The earlier segmented timing comparison, peak torque and timeline tests rely on the validation record. The theoretical curves in Figures 1 and 2 are generated directly from the planner. Figure 3 compares the original cadence trials. Figures 4--6 use the 600~g trial.
 
 \sub{Research record}
 This report analyzes previously recorded simulation trials. The archived development report retains the hanging-limb, virtual sensing and three-module experiments. Those separate studies supply historical context and do not contribute observations to the walking comparison.

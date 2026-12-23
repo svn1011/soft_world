@@ -9,7 +9,15 @@ SEQUENCE = (2, 0, 3, 1)
 STRIDE = .032
 PERIOD = 1.  # simulated seconds per step
 K = 80.  # active torque feedback gain per hinge, N m/rad
-MASS = .012
+MASS = .010  # kg per disc, including the end discs
+DISC_RADIUS = .015
+DISC_THICKNESS = .007
+TRUNK_X = (np.arange(N+1)-N/2)*PITCH
+TRUNK_MASS = MASS*len(TRUNK_X)
+# Parallel-axis sum for coaxial uniform discs on the rigid trunk.
+_transverse = (TRUNK_MASS*(3*DISC_RADIUS**2+DISC_THICKNESS**2)/12
+               + MASS*(TRUNK_X @ TRUNK_X))
+TRUNK_INERTIA = (TRUNK_MASS*DISC_RADIUS**2/2, _transverse, _transverse)
 BASIS = np.column_stack((np.ones(N), np.exp(-np.arange(N)/1.2)))
 LEVER = np.vstack((np.zeros(2), BASIS.cumsum(axis=0)))
 WEIGHTS = PITCH*np.r_[.5, np.ones(N-1), .5]

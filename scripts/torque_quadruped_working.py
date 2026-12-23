@@ -1,7 +1,9 @@
 """Free-base, effort-actuated Isaac Sim quadruped. Run with Isaac Sim Python."""
 import argparse
 import numpy as np
-from torque_gait_working import HIP, K, MASS, N, PITCH, SIDE, commands
+from torque_gait_working import (HIP, K, MASS, N, PITCH, SIDE, commands,
+                                 DISC_RADIUS, DISC_THICKNESS, TRUNK_X,
+                                 TRUNK_MASS, TRUNK_INERTIA)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--headless", action="store_true")
@@ -46,8 +48,8 @@ def link(stage, name, xyz, mass, radius, hit=True):
 def disc(stage, parent, name, axis, color, offset=0.):
     shape = UsdGeom.Cylinder.Define(stage,parent+"/"+name)
     shape.CreateAxisAttr(axis)
-    shape.CreateHeightAttr(.007)
-    shape.CreateRadiusAttr(.015)
+    shape.CreateHeightAttr(DISC_THICKNESS)
+    shape.CreateRadiusAttr(DISC_RADIUS)
     shape.CreateDisplayColorAttr([color])
     shape.AddTranslateOp().Set(Gf.Vec3d(offset,0.,0.))
 
@@ -106,10 +108,9 @@ def build(stage):
     solver.CreateEnabledSelfCollisionsAttr(False)
     solver.CreateSolverPositionIterationCountAttr(32)
     solver.CreateSolverVelocityIterationCountAttr(4)
-    body = link(stage,"Trunk",(0.,0.,Z),.64,.014,False)
-    UsdPhysics.MassAPI(stage.GetPrimAtPath(body)).GetDiagonalInertiaAttr().Set(Gf.Vec3f(.00012,.0041,.0041))
-    for i in range(12):
-        x = (i-5.5)*PITCH
+    body = link(stage,"Trunk",(0.,0.,Z),TRUNK_MASS,DISC_RADIUS,False)
+    UsdPhysics.MassAPI(stage.GetPrimAtPath(body)).GetDiagonalInertiaAttr().Set(Gf.Vec3f(*TRUNK_INERTIA))
+    for i,x in enumerate(TRUNK_X):
         disc(stage,body,f"Rib{i}","X",BLUE if i in (0,11) else GRAY,x)
         ball = UsdGeom.Sphere.Define(stage,body+f"/Hull{i}")
         ball.AddTranslateOp().Set(Gf.Vec3d(x,0.,0.))
@@ -142,6 +143,7 @@ def run():
     feet = world.scene.add(RigidPrim(ROOT+"/Foot.*",name="pads",track_contact_forces=True,
                                     reset_xform_properties=False))
     world.reset()
+    print(f"PhysX total mass (kg) {robot.get_body_masses().sum():.3f}",flush=True)
     ip, it = (np.array([robot.dof_names.index(n) for n in names]) for names in (phi,theta))
     print("DOFS",robot.num_dof,feet.prim_paths,flush=True)
     set_camera_view(eye=np.array([.75,-.95,.6]),target=np.array([.07,0.,.1]))

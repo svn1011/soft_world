@@ -763,6 +763,16 @@ def build_deck(document, context):
         "The faster trial covered 94.9 mm in 12 steps with 3.0 mm lateral drift.",
     ], 1.4, 3.1, 29.0, 1.5, 16)
 
+    page = deck.new_slide("Walking with 10 g discs", "physics")
+    deck.bullet_list(page, [
+        "Twelve discs give the rigid trunk and each leg a mass of 120 g.",
+        "PhysX reported 600 g total. Nominal weight is 5.886 N.",
+        "Trunk inertia accounts for disc spacing. Gait timing and gains are unchanged.",
+        "The robot advanced 100.6 mm in 12 s, exceeding the plan by 4.6 mm.",
+        "Lateral drift was 2.9 mm. Peak hinge torque command was 0.879 N m.",
+        "All twelve swing midpoints showed zero load on the selected foot.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
     page = deck.new_slide("Next Research Steps", "forward plan")
     steps = [
         ("01", "Physical gauge selection", "Choose a commercial gauge, substrate, adhesive, and temperature compensation strategy."),
