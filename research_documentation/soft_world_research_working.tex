@@ -1386,6 +1386,93 @@ continues to use the horizontal projection. The guide has no collision or mass.
 Peak displacement is the maximum planar distance from the transfer start.
 It can remain nonzero after recovery.
 
+\subsection{Independent free-base torque model, December 23, 2026}
+The standalone \path{torque_quadruped_working.py} experiment constructs
+a new PhysX articulation from primitives. A 0.64~kg rigid trunk carries
+four chains of twelve 12~g discs at 25~mm pitch. Each chain has one
+axial steering joint and eleven bending hinges. Gravity and frictional
+ground contact act on the floating assembly. Contact geometry uses
+spheres for the trunk and intermediate links. Self-collision is disabled.
+The original 15~mm radius spherical end pads were used for the
+three-cycle baseline below. These parameters describe a simulation surrogate.
+
+Inspired by the sequential support strategy of Godage et al.~\cite{godage2012},
+the planner in \path{torque_gait_working.py} selects rear left, front
+left, rear right and front right. The baseline three-second interval allowed
+0.85~s for transfer, 1.30~s for swing and 0.85~s for redistribution.
+The nominal stride is 32~mm and nominal lift is 18~mm. The planned
+trunk projection moves 11.5 percent of the vector from the selected
+foot toward the stance mean, measured from that mean. The trunk
+trajectory is used only to compute leg targets.
+
+For this implementation, hinge angles in the bending plane are
+parameterized by $q_i=a+b\exp(-i/1.2)$ for $i=0,\ldots,10$.
+Five Newton iterations fit the projected endpoint using cumulative
+angles and half-pitch end segments. This allows varying curvature.
+After mirroring the leg coordinates, the controller applies
+$\tau_i=\operatorname{clip}(80(q_i^*-q_i),-1.5,1.5)$ in N\,m
+with angles in radians. Each hinge has damping of
+0.8~N\,m\,s/rad and zero position-drive stiffness. The four
+$\theta$ drives receive angular position targets. The joint armature
+is 0.002~kg\,m$^2$. Effort feedback runs at 480~Hz and planning at
+120~Hz. The timing and gains are experimental design choices.
+An initial trial with large feedforward efforts opposing stiff springs
+became unstable. The revised design limits the applied effort directly.
+
+\paragraph{Three-cycle trial.}
+The headless run in \path{torque_walk_trial_working.csv} sampled the
+trunk and four pads every 0.25~s. At 5, 17, 29 and 41~s, trunk $x$
+was 0.0, 30.7, 63.0 and 95.3~mm. Net lateral displacement was
+3.2~mm during these three cycles. All twelve mid-swing samples showed
+zero vertical load on the selected foot and 9.4--12.6~mm pad clearance.
+Peak absolute commanded hinge torque was 0.895~N\,m. This verifies
+forward motion in one level-ground simulation. The gait clock does
+not adapt to terrain or external disturbances. The simulated chain
+does not constitute a calibrated pneumatic material model.
+
+The controller freezes the gait clock during a timeline pause. After
+Stop followed by Play it resets the physics views and starts a new
+rise from the floor. A headless timeline test resumed at 6.50~s,
+restarted after Stop at 7.00~s, then resumed at 6.75~s in the second
+run and completed 8.00~s upright.
+
+\paragraph{Hemispherical foot trial.}
+Each distal disc now carries a closed 15~mm radius hemisphere with
+its equator at the disc center. The curved half faces the ground in
+stance. The mesh convex hull replaces the full sphere for contact.
+Link mass and assigned inertia were held constant to isolate geometry.
+In a separate headless trial from 5 to 17~s the trunk advanced
+30.3~mm. Each swing foot registered zero vertical load at mid-swing,
+while the three support feet remained loaded at those samples.
+
+\paragraph{Continuous gait with hemispherical feet.}
+The revised planner uses the horizontal sinusoidal path and full
+three-second swing from the continuous kinematic preview. A quintic
+blend over the first 1.5~s connects standing to walking. The nominal
+stance depth is reduced by 12~mm throughout steady walking to allow
+lateral reach without repeatedly lowering and raising the trunk.
+The foot path has zero endpoint velocity and acceleration, while
+the body reference continues moving across each change of swing leg.
+The joint torque loop and steering drives remain active. Smooth
+reference commands do not imply continuous ground reaction forces.
+
+In \path{continuous_walk_trial_working.csv}, trunk displacement between
+5 and 41~s was 95.8~mm forward and 1.5~mm laterally. All twelve
+mid-swing samples showed zero vertical load on the selected foot.
+Comparing the same 8--17~s interval in the segmented and continuous
+hemispherical-pad runs, the sampled trunk height range fell from
+16.8 to 1.7~mm. The 0.25~s sampling interval can miss faster vibration.
+
+\paragraph{One-second step trial.}
+The current planner uses a 1~s step period and blends into walking
+over half a step. The 32~mm stride and five-second standing sequence
+are unchanged. In \path{fast_walk_trial_working.csv}, the trunk advanced
+94.9~mm in 12 simulated seconds after standing, averaging 7.91~mm/s
+compared with 2.66~mm/s for the three-second baseline. Net lateral
+drift was 3.0~mm. All twelve mid-swing samples showed zero vertical
+load on the selected foot. Peak commanded torque was 1.047~N\,m
+per hinge. These speeds use simulation time, independent of rendering.
+
 \section{Known limitations and rejected approaches}
 \begin{enumerate}
 \item Equation~\eqref{eq:drive} produces a substantial full-orientation error

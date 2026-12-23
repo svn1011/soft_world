@@ -741,6 +741,28 @@ def build_deck(document, context):
         "One 45 s headless trial. Lateral drift remains a limitation.",
     ], 1.4, 3.1, 29.0, 1.5, 16)
 
+    page = deck.new_slide("Free-base torque-controlled crawl", "physics")
+    deck.bullet_list(page, [
+        "Four 12-disc chains use 44 torque-controlled hinges and four steering drives.",
+        "PhysX integrates the free trunk under gravity and ground contact.",
+        "Spherical pads gave 95.3 mm of travel in three cycles against a 96 mm plan.",
+        "Net lateral drift measured 3.2 mm over the 36 s walking interval.",
+        "All 12 mid-swing samples showed zero load and 9.4–12.6 mm clearance.",
+        "Peak commanded bending torque was 0.895 N m per hinge.",
+        "A separate four-step test with hemispherical pads advanced 30.3 mm.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
+    page = deck.new_slide("Continuous torque-controlled walking", "physics")
+    deck.bullet_list(page, [
+        "Baseline weight shifts continue through each three-second foot swing.",
+        "The robot advanced 95.8 mm in 12 steps with 1.5 mm net lateral drift.",
+        "The selected foot carried zero load at all 12 mid-swing samples.",
+        "Trunk height range fell from 16.8 to 1.7 mm over seconds 8–17.",
+        "Both trials used hemispherical pads. Sampling at 4 Hz can miss vibration.",
+        "One-second steps raised average speed from 2.66 to 7.91 mm/s in simulation.",
+        "The faster trial covered 94.9 mm in 12 steps with 3.0 mm lateral drift.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
     page = deck.new_slide("Next Research Steps", "forward plan")
     steps = [
         ("01", "Physical gauge selection", "Choose a commercial gauge, substrate, adhesive, and temperature compensation strategy."),

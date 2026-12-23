@@ -35,14 +35,19 @@
 \contentsline {paragraph}{Reference-distance transfer.}{23}{section*.6}%
 \contentsline {paragraph}{Single front-right step.}{24}{section*.7}%
 \contentsline {paragraph}{Post-step equilibrium.}{24}{section*.8}%
-\contentsline {section}{\numberline {14}Known limitations and rejected approaches}{25}{section.14}%
-\contentsline {section}{\numberline {15}Reproducible operation and asset handling}{26}{section.15}%
-\contentsline {subsection}{\numberline {15.1}Environment}{26}{subsection.15.1}%
-\contentsline {subsection}{\numberline {15.2}RViz and safe operation}{27}{subsection.15.2}%
-\contentsline {subsection}{\numberline {15.3}USD generation, portability, and version control}{27}{subsection.15.3}%
-\contentsline {section}{\numberline {16}Recommended next research experiments}{27}{section.16}%
-\contentsline {section}{\numberline {17}Conclusion}{28}{section.17}%
-\contentsline {subsection}{\numberline {17.1}Research progress presentation}{28}{subsection.17.1}%
-\contentsline {section}{\numberline {A}Active file map}{29}{appendix.A}%
-\contentsline {section}{\numberline {B}Retained numerical excerpts}{30}{appendix.B}%
-\contentsline {section}{\numberline {C}Suggested experiment-record template}{31}{appendix.C}%
+\contentsline {subsection}{\numberline {13.7}Independent free-base torque model, December 23, 2026}{25}{subsection.13.7}%
+\contentsline {paragraph}{Three-cycle trial.}{25}{section*.9}%
+\contentsline {paragraph}{Hemispherical foot trial.}{25}{section*.10}%
+\contentsline {paragraph}{Continuous gait with hemispherical feet.}{26}{section*.11}%
+\contentsline {paragraph}{One-second step trial.}{26}{section*.12}%
+\contentsline {section}{\numberline {14}Known limitations and rejected approaches}{26}{section.14}%
+\contentsline {section}{\numberline {15}Reproducible operation and asset handling}{27}{section.15}%
+\contentsline {subsection}{\numberline {15.1}Environment}{27}{subsection.15.1}%
+\contentsline {subsection}{\numberline {15.2}RViz and safe operation}{28}{subsection.15.2}%
+\contentsline {subsection}{\numberline {15.3}USD generation, portability, and version control}{28}{subsection.15.3}%
+\contentsline {section}{\numberline {16}Recommended next research experiments}{28}{section.16}%
+\contentsline {section}{\numberline {17}Conclusion}{29}{section.17}%
+\contentsline {subsection}{\numberline {17.1}Research progress presentation}{29}{subsection.17.1}%
+\contentsline {section}{\numberline {A}Active file map}{30}{appendix.A}%
+\contentsline {section}{\numberline {B}Retained numerical excerpts}{32}{appendix.B}%
+\contentsline {section}{\numberline {C}Suggested experiment-record template}{32}{appendix.C}%

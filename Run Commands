@@ -197,6 +197,21 @@ RECOVERY LATCHES UNTIL RESTART. FULL WALKING CYCLE UNDER TEST.
 
 //////////////////////////////////////////////////////////////////////////
 
+WORKING - CONTINUOUS PHYSX WALK - PHI TORQUE AND THETA POSITION - ONE TERMINAL
+
+cd ~/soft_world
+~/isaacsim/python.sh scripts/torque_quadruped_working.py
+
+STANDS THEN WALKS AUTOMATICALLY. NO ROS OR SECOND CONTROLLER.
+
+STAND ONLY
+~/isaacsim/python.sh scripts/torque_quadruped_working.py --stand
+
+THREE CYCLES WITHOUT A WINDOW
+~/isaacsim/python.sh scripts/torque_quadruped_working.py --headless --seconds 17
+
+//////////////////////////////////////////////////////////////////////////
+
 WORKING - CONTINUOUS REFERENCE WALK - ONE TERMINAL - KINEMATIC ONLY
 
 cd ~/soft_world

@@ -816,6 +816,39 @@ maximum final absolute error was 0.66 degrees. These gains emulate a highly
 pressurized stiff actuator response; they are not a calibrated pneumatic
 material model.
 
+### Independent torque-controlled quadruped
+
+Run this standalone Isaac Sim model from the repository root.
+
+```bash
+cd ~/soft_world
+~/isaacsim/python.sh scripts/torque_quadruped_working.py
+```
+
+It builds a new free-base articulation in memory, rises from a flat pose
+and starts a repeating crawl at five simulated seconds. No ROS setup,
+saved limb USD or separate control process is required. Append `--stand`
+to hold stance, or `--headless --seconds 17` to test three walking cycles.
+Pause then Play resumes the current step. Stop then Play resets the
+physics views and starts a fresh stand-up sequence in the same window.
+
+The 12-disc legs use 11 bending hinges each. The controller sends bounded
+φ torques from joint feedback at 480 Hz. Four axial θ position drives aim
+the bending planes. The gait planner in `scripts/torque_gait_working.py`
+updates at 120 Hz. It plans a 32 mm stride on level ground. Body sway
+continues across all four foot handoffs. Each one-second swing overlaps
+the weight shift, with a 0.5-second blend into the first step. Ground contact
+and gravity determine the actual motion. Timing is open loop at the gait
+level. Each foot uses a 15 mm radius hemispherical pad with a flat base
+at the red disc and a rounded ground-facing surface when standing.
+PhysX uses the convex hull of that mesh. Self-collision is disabled.
+
+The WALK log reports time, swing index, trunk position, orientation,
+vertical pad loads, pad heights and forward coordinates. Leg indices
+0 to 3 mean front left, front right, rear left and rear right. A swing
+index of -1 means all four feet are commanded in stance. The swing index
+identifies the planned leg. Check pad loads to determine actual contact.
+
 ### Standalone dynamic reference crawl
 
 #### One front-right step

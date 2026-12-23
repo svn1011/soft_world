@@ -1058,3 +1058,30 @@ December 23. Continuous kinematic preview, 1561 headless frames at
 passed for disc position and tangent continuity through second derivatives,
 stationary tips, stride, peak lift and the retained PhysX calibration.
 Interactive frame pacing and perceived smoothness remain unverified.
+
+December 23. Independent torque_quadruped_working.py --headless --seconds 41.
+Free-base 48-DOF articulation, 480 Hz PhysX, 120 Hz planner. Three cycles.
+Trunk x at 5/17/29/41 s was 0/30.7/63.0/95.3 mm. Net y change +3.2 mm.
+All 12 midpoint swing samples showed zero selected pad load and 9.4 to
+12.6 mm clearance. Peak hinge command 0.895 Nm. Rounded log samples
+saved in torque_walk_trial_working.csv. GUI and rough ground untested.
+
+December 23. Headless timeline test using World pause/play at 6.50 s,
+stop/play at 7.00 s, then pause/play at 6.75 s after restart. Both
+pauses preserved the controller tick. The second run reached 8 s at
+189 mm trunk height with all four pads loaded. Toolbar clicks untested.
+
+December 23. Four hemispherical pads, 15 mm radius, convex hull contact.
+17 s headless run. Trunk x 0.2 mm at 5 s and 30.5 mm at 17 s.
+Swing loads zero at 6.5, 9.5, 12.5 and 15.5 s. Four contacts at 17 s.
+Peak commanded hinge torque 0.900 Nm. GUI appearance unverified.
+
+Continuous gait, hemispherical pads, 41 s headless. Trunk delta from
+5 to 41 s was (+95.8,+1.5) mm in XY. All twelve midpoint loads were
+zero on the planned swing leg. Height range at 4 Hz from 8 to 17 s
+was 1.7 mm versus 16.8 mm with segmented timing. See continuous_walk_trial_working.csv.
+Planner continuity checks passed. Interactive playback unverified.
+
+One-second step trial, 17 s headless, fast_walk_trial_working.csv.
+5 to 17 s trunk displacement (+94.9,+3.0) mm. All 12 mid-swing loads
+zero on selected foot. Peak command 1.047 Nm. Six unit tests passed.
