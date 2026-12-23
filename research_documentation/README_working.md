@@ -1,56 +1,43 @@
-# SoftWorld research documentation
+# SoftWorld walking study
 
-`soft_world_research_working.tex` is a self-contained LaTeX research development
-record for the current working configuration. It covers development history,
-physics and geometry, constant-curvature reference equations, position/hybrid
-control, the 81.818° topology mismatch and correction, virtual strain sensing,
-RViz reconstruction, plots, validation evidence, limitations, and reproducibility.
+[Read the report](soft_world_research_working.pdf) or edit the
+[LaTeX source](soft_world_research_working.tex). The report covers the
+free-base quadruped, its 44 torque-controlled bend joints and four
+position-controlled steering joints, and the one- and three-second gait trials.
 
-Historical changes, recorded tests, and proposed experiments are distinguished.
-It is a technical draft, not a finished thesis or physical-validation claim.
-Replace the author placeholder and review it with your research advisor.
+## Build the report
 
-## Compile
-
-With a LaTeX distribution containing the standard packages used by the report:
+From the repository root, run
 
 ```bash
 cd research_documentation
-pdflatex -interaction=nonstopmode -halt-on-error soft_world_research_working.tex
-pdflatex -interaction=nonstopmode -halt-on-error soft_world_research_working.tex
+latexmk -pdf -interaction=nonstopmode -halt-on-error soft_world_research_working.tex
 ```
 
-Two passes resolve the table of contents, references, and citations. Alternatively,
-upload the `.tex` file to Overleaf as the project's main document. No external
-figures, bibliography file, shell escape, or repository-specific absolute paths
-are needed to compile it. Overleaf compilation has not been tested here.
+For Overleaf, upload the working source and the four figure PDFs together
+at the project root. Select soft_world_research_working.tex as the main
+document and compile with pdfLaTeX. The bibliography is embedded.
 
-The report was rebuilt successfully with `pdflatex` after the half-length
-circle-radius update. The generated `soft_world_research_working.pdf` is kept
-beside the editable source.
+- geometry_working.pdf
+- gait_plan_working.pdf
+- trunk_motion_working.pdf
+- foot_loads_working.pdf
 
-`validation_record_working.txt` retains available numerical excerpts from
-earlier tests. It is not a complete raw dataset, a fresh experiment, or a
-repeated-trial statistical summary. Preserve complete logs and synchronized
-data when running new research experiments.
+## Verify the analysis
 
-Keep future report updates in these working documentation files. The report
-records an inspected snapshot; later simulator changes must be reflected here
-before relying on it as a methods description.
-
-## Linked branch circular trajectory
-
-The Linked branch adds a three-module horizontal circular-tip controller. Run
-it after building and sourcing the workspace with:
+Run these commands from the repository root with Python, NumPy and Matplotlib.
 
 ```bash
-ros2 launch soft_world soft_3_circle_working.launch.py
+python3 -m unittest discover -s test -p 'test_torque_gait_working.py'
+python3 research_documentation/walking_figures_working.py
 ```
 
-The default constrained solution uses a 212.5 mm radius, exactly half the
-0.425 m base-to-tip centerline length, a 0.40 m world height, 54 s revolution,
-and 6 s settling hold. The optimizer minimizes the weighted
-sum of squared torque commands using the constant-curvature model, then rotates
-the optimized bending plane. This quantity is a normalized simulation energy
-proxy, not calibrated energy in joules. The report contains the formulation,
-default commands, actual full-revolution results, and limitations.
+The figure script reads the current planner and the two continuous trial
+CSVs. It checks the recorded time grid, swing order and midpoint loads.
+The CSVs contain rounded observations recorded at 4 Hz. Keep them unchanged
+and save new trials under distinct names. See validation_record_working.txt
+for the peak torque and historical tests.
+
+The [previous report](archive_working/soft_world_research_working.pdf)
+and its LaTeX source retain the hanging-limb, virtual strain sensing,
+three-module trajectory and earlier quadruped studies.

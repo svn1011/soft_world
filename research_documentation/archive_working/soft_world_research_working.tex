@@ -1,0 +1,1827 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,longtable,array}
+\usepackage{xcolor,listings}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={SoftWorld Research Development Record}}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,
+  columns=fullflexible,keepspaces=true,frame=single,
+  showstringspaces=false}
+\newcommand{\microstrain}{\ensuremath{\mu\varepsilon}}
+\newcommand{\degrees}{\ensuremath{^{\circ}}}
+\title{SoftWorld: Development and Preliminary Verification of a\newline
+  Disc-Based Soft-Limb Simulation with Virtual Strain Sensing\newline
+  \large Research Development Record --- Working Configuration}
+\author{Author: [Insert researcher name]\\
+  MSET graduate student, ETID\\Texas A\&M University}
+\date{Documentation snapshot: September 24, 2026}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+This report documents the development of a ROS~2/Isaac Sim platform for
+commanding a compliant disc-based limb, estimating bending strain from its
+measured orientations, and reconstructing its shape in RViz. The active
+configuration contains six discs, five disc-to-disc intervals, and two rings
+of three virtual strain gauges. Development included position and hybrid
+control scripts, hanging-base geometry, damping changes, independent
+pose-derived sensing, live strain plots, and migration from a second simulated
+limb to a sensor-driven visualization. A verified controller-topology mismatch
+caused a requested 180\degrees{} bend to produce approximately 81.818\degrees{}:
+commands retained the twelve-disc controller's eleven-interval normalization.
+The working loader now converts identified legacy position targets to the
+five-interval configuration. An end-to-end headless test using the original
+controller measured 179.9996\degrees{} at the sixth disc. These results establish
+a bounded software regression result, not physical material validation or
+general constant-curvature accuracy. A prior development configuration verified
+a 270.0000\degrees{} torque-admittance result using accumulated inter-disc bend
+measurement; the active working configuration is now intentionally limited to
+180\degrees{}. Large-angle diagonal orientation errors,
+sensor-model assumptions, and the absence of physical torque calibration
+remain explicitly identified limitations.
+\end{abstract}
+
+\noindent\textbf{Document status.} This is a research-oriented technical record,
+not a completed thesis, peer-reviewed publication, or institutionally approved
+experimental protocol. It distinguishes source-code facts, recorded numerical
+tests, user observations, historical requests, and proposed future experiments.
+Author identity, advisor, research objectives, and thesis-specific requirements
+must be supplied by the researcher. No physical experiment is claimed.
+
+\tableofcontents
+\newpage
+
+\section{Research context, objectives, and scope}
+The researcher identified this project as part of MSET research in ETID at
+Texas A\&M University. The present engineering objective is to develop a
+repeatable simulation workflow for compliant limb actuation and
+orientation-derived shape sensing. The long-term concept is to reproduce the
+configuration of a leader limb from sensor readings without providing those
+leader commands to the reconstruction system.
+
+The active workflow is:
+\begin{center}
+\begin{tabular}{c}
+Position or torque command\\$\downarrow$\\
+Physical disc-chain leader in Isaac Sim\\$\downarrow$\\
+Six orientation-derived virtual strain readings\\$\downarrow$\\
+Local curvature reconstruction and interpolation\\$\downarrow$\\
+\texttt{/joint\_states} and robot-state publisher\\$\downarrow$\\
+TF and sensor-driven limb visualization in RViz
+\end{tabular}
+\end{center}
+
+The word ``physical'' above means the physics-simulated leader, not laboratory
+hardware. The RViz model is a kinematic visualization, not a dynamically
+actuated second robot. The earlier two-limb Isaac configuration is retained
+as a backup. The active quadruped returns to the original 12-disc, five-limb
+assembly and adds the repository's hybrid phi-torque/theta-position interface.
+
+\section{Evidence and documentation provenance}
+This report is based on the development conversation, the repository README,
+inspection of the working Python files, and available verification logs.
+The supplied Webster--Jones review was consulted for the conceptual distinction
+between robot-independent constant-curvature kinematics and robot-specific
+actuation mappings~\cite{webster2010}. Equations labeled as implementation
+equations describe this repository and should not be attributed wholesale
+to that review.
+
+Scholarly attribution is applied according to the role of each equation.
+Published kinematic, mechanics, and numerical-method equations are cited at
+their first use. Equations adapted to the present geometry identify both the
+source model and the adaptation. Repository-specific mappings, fitted gains,
+and optimization objectives are labeled as implementation assumptions rather
+than presented as results from the cited literature. This separation is
+important because a citation can support the form of a model without validating
+its parameters or its accuracy for this robot.
+
+The repository's base Git revision at documentation time was
+\begin{lstlisting}
+e3e976c97e63596887ccb22e03ad33523c25db72
+\end{lstlisting}
+The working tree contained additional modified and untracked files, including
+the latest topology correction. Consequently, that revision alone does not
+reproduce this snapshot. A durable research release should commit the intended
+source, USD assets, documentation, and validation records together and record
+the resulting revision and asset hashes.
+
+The numerical excerpts in Appendix~\ref{app:results} are copied from available
+test output. They are not averages across repeated trials. Historical changes
+without a retained quantitative test are described as development events, not
+established performance improvements.
+
+\section{Development history and disposition}
+\begin{longtable}{p{0.23\linewidth}p{0.70\linewidth}}
+\toprule
+Development stage & Purpose and current disposition\\\midrule
+\endhead
+Initial limb control & Investigated initial bending, loss of commanded pose,
+and returning toward rest. Holding position, stiffness, and damping became
+recurring requirements. Early intermediate values are not reconstructed here
+without retained evidence.\\
+Saved limb and quadruped & Requested new USD versions and reuse in a soft
+quadruped. A ROS publisher failure exposed use of a dictionary for
+\texttt{\_publishers}, which conflicts with rclpy's internal publisher list.
+Ground hanging constraints, body curvature, and jelly-like motion were also
+addressed during earlier development. A six-disc integration was briefly made,
+then explicitly overwritten by the stable 12-disc assembly with hybrid control.\\
+Hanging limb and launch & Moved the fixed base into the air and hung the limb
+downward. Corrected the workflow around missing installed loader paths by
+rebuilding and locating scripts through the installed package.\\
+Control alternatives & Separated position control from hybrid control:
+phi position versus phi torque, with theta selecting the bending plane.
+Several direction-range and correction attempts were rolled back. Hybrid
+control remains preliminary.\\
+Constant curvature and frames & Used the continuum-kinematics review to
+guide bending conventions. Disc-axis visualization was requested, added,
+and subsequently rolled back. Disc axes are not an active feature. The
+intersection of disc radial lines was raised as a geometric accuracy issue.\\
+Unexpected startup bend & Investigated possible lingering ROS controllers
+after forced VS Code termination. Startup targets are zero, but live external
+commands can still bend the limb; zero startup targets are not command isolation.\\
+Working-file policy & Established a rule to make subsequent implementation
+changes in files named \texttt{working}, preserving older files as backups.\\
+Virtual sensing & Added six pose-derived virtual gauges that respond to
+actual motion, including manual manipulation without a controller.\\
+Follower and RViz & Initially used a second simulated limb; retained that
+version as an in-simulation backup, then replaced the active follower with
+sensor-driven RViz reconstruction. Added robot description, joint states,
+robot-state publisher, and a map-to-root transform.\\
+Visualization and plots & Addressed RViz/Snap library conflicts and the
+missing map frame. Added six live strain plots and portable ZIP/build
+instructions in the README.\\
+Holding and accuracy & Tuned acceleration drives, body damping, solver
+settings, and gravity compensation to improve holding in the working limb.
+This does not establish physical material stiffness.\\
+Six-disc transition & Reduced twelve discs to six, after rollback/reapplication,
+and generated dedicated six-disc assets. An asset-generation crash motivated
+native Isaac generation rather than relying on a renderer-free flattened asset.\\
+Shorter spacing & Reduced a temporary 55~mm pitch to 25~mm, changing clear
+spacing from 50~mm to 20~mm while retaining six discs. Updated geometry,
+anchors, gains, and RViz spacing together.\\
+Topology correction & The user measured 81.8181568\degrees{} for a requested
+180\degrees{}. Identified the eleven-versus-five normalization mismatch;
+added graph-identified legacy position conversion and verified the sixth disc.\\
+\bottomrule
+\end{longtable}
+
+This chronology is thematic rather than a timestamped commit log. Rolled-back
+experiments must not be presented as features of the current configuration.
+
+\section{Simulation model and current geometry}
+The limb is a finite rigid-disc/virtual-link chain with compliant joint drives.
+It is not a finite-element model of a continuous elastomer and does not provide
+a resolved material stress or strain field. Continuum terminology describes
+its intended shape approximation and sensing model.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lll}
+\toprule
+Quantity & Symbol & Working value\\\midrule
+Disc count & $N$ & 6\\
+Disc-to-disc interval count & $M=N-1$ & 5\\
+Disc thickness & $t$ & 0.005~m\\
+Clear spacing & $g$ & 0.020~m\\
+Disc-center pitch & $d=t+g$ & 0.025~m\\
+Straight base-to-tip nominal length & $L_0=Md$ & 0.125~m\\
+Gauge/disc radius & $r$ & 0.020~m\\
+Hanging generator base elevation & $z_0$ & 0.400~m\\
+Runtime disc mass constant & $m_d$ & 0.010~kg\\
+Virtual-link mass constant & $m_v$ & 0.010~kg\\
+Virtual-link separation & $h$ & 0.0005~m\\
+\bottomrule
+\end{tabular}
+\caption{Source configuration, not measured hardware dimensions or calibrated
+material properties. Mass constants are also used in gravity compensation;
+asset mass agreement should be checked for each research release.}
+\end{table}
+
+The hanging generator places disc $i$ at
+$\mathbf{p}_i=(0,0,z_0-id)$ in the straight configuration. The base is kinematic;
+the subsequent discs are movable. Numbering is zero-based: the first disc is
+\texttt{Disk\_00}, and the sixth/final disc is \texttt{Disk\_05}, not
+\texttt{Disk\_06}. The Isaac final disc is red; the current RViz final disc is
+gray. Color does not identify an independent measurement channel.
+
+The first interval has one base D6 joint. Each of the other four intervals
+has two serial D6 joints, A and B, connected through a virtual link. There are
+therefore nine active bending joints, not five individual D6 joints.
+Translation and local rotZ are locked; rotX and rotY are driven. The working
+topology definition and stage guard require exactly the six intended discs.
+The rigid-disc view uses explicitly ordered paths, and tip sensing explicitly
+selects index~5.
+
+\section{Constant-curvature reference kinematics}
+\subsection{Ideal continuous section}
+For a planar constant-curvature section of arc length $L$, bending magnitude
+$\Phi$, and bending-plane direction $\Theta$, the standard homogeneous
+constant-curvature construction reviewed by Webster and Jones~\cite{webster2010}
+gives
+\begin{equation}
+\kappa=\frac{\Phi}{L},\qquad R=\frac{1}{\kappa},\qquad
+\mathbf{a}(\Theta)=(-\sin\Theta,\cos\Theta,0)^T.
+\end{equation}
+Angles in equations are radians. A reference convention with straight
+extension along positive local Z has
+\begin{align}
+\mathbf{p}(s)&=\begin{bmatrix}
+(1-\cos(\kappa s))\cos\Theta/\kappa\\
+(1-\cos(\kappa s))\sin\Theta/\kappa\\
+\sin(\kappa s)/\kappa
+\end{bmatrix},\\
+\mathbf{R}(s)&=R_z(\Theta)R_y(\kappa s)R_z(-\Theta).
+\end{align}
+The $\kappa\rightarrow0$ limit is a straight section. The hanging implementation
+uses negative-Z translations, so position signs must be mapped consistently
+when comparing it with this positive-Z reference convention.
+
+Theta denotes the plane of bending, not an independently commanded physical
+twist. Total phi is accumulated tangent-orientation change along the disc
+chain, not the inclination of the base-to-tip chord. For an ideal planar
+90\degrees{} arc, that chord is inclined
+approximately 45\degrees{} from the initial tangent.
+
+\subsection{Radial-line intersection criterion}
+For a circular planar centerline, each disc plane should be normal to the local
+tangent. The radial line \emph{in the bending plane} through each disc center
+then passes through one common center of curvature. Arbitrary lines within
+the disc plane do not satisfy this criterion. A straight limb has no finite
+center of curvature, and nonuniform curvature generally has no single center.
+
+A future quantitative check should fit a circle to measured disc centers,
+test disc-normal/tangent agreement, and report distances from that fitted
+center to the corresponding radial lines. Visual agreement alone is not an
+adequate numerical constant-curvature test.
+
+\subsection{Discrete model versus an inextensible continuous arc}
+The RViz URDF implements each interval through three revolute coordinates,
+with the composition
+\begin{equation}
+T_i=R_z(\theta_i)T_z(-d/2)R_y(\beta_i)
+             T_z(-d/2)R_z(-\theta_i).
+\label{eq:urdf}
+\end{equation}
+Its transmitted coordinates are $(\theta_i,\beta_i,-\theta_i)$.
+This symmetric construction provides a disc orientation and hinge-based
+position, but must not be confused with an exact continuous arc of fixed
+length $d$. Its disc-center chord length is
+\begin{equation}
+c_i=d\cos(\beta_i/2).
+\end{equation}
+For a uniform planar bend, its equivalent circular radius is
+\begin{equation}
+R_{\mathrm{hinge}}=\frac{d}{2}\cot(\beta_i/2),\qquad
+\ell_{\mathrm{equivalent}}=\beta_i R_{\mathrm{hinge}},
+\end{equation}
+whereas an inextensible constant-curvature interval would have
+\begin{equation}
+R_{\mathrm{arc}}=d/\beta_i,\qquad
+c_{\mathrm{arc}}=2(d/\beta_i)\sin(\beta_i/2).
+\end{equation}
+These agree only in the small-angle limit.
+Thus, fixed nominal pitch and equal orientation increments alone do not prove
+fixed arc length during bending. The virtual-link offsets and physics leader
+geometry introduce further details requiring separate positional validation.
+
+\section{Position control and holding behavior}
+\subsection{Distribution over the active topology}
+For total commanded bend $\Phi_c$, the working controller calculates
+\begin{equation}
+\beta=\frac{\Phi_c}{M}=\frac{\Phi_c}{5},\qquad
+\beta_{\mathrm{base}}=\beta,\qquad
+\beta_{A,j}=\beta_{B,j}=\frac{\beta}{2}\quad(j=1,\ldots,4).
+\end{equation}
+For 180\degrees{}, this is 36\degrees{} at the base and 18\degrees{} at each
+split joint. The algebraic sum of all nine scalar bend targets is 180\degrees{}.
+These A/B values remain the ROS compatibility representation. Before PhysX
+initialization, the loader deactivates the eight authored serial A/B constraints
+and creates one direct D6 joint between each adjacent disc pair. Both A and B
+half-angle callbacks address that same direct joint; their vectors are summed,
+so the physical runtime target is $\beta$ at every one of the five intervals.
+The unused virtual links are retained as kinematic compatibility objects. The
+two half-angle vectors are summed before writing the shared direct
+drive. This removes the serial-pair high-curvature constraint while preserving
+the existing controller topics.
+The position controller clamps total requests to $\pm180$\degrees{}. Runtime
+X/Y D6 limits are $\pm80$\degrees{} so the torque-admittance mode can exceed
+180\degrees{} without clipping the base interval.
+
+Each drive receives the implementation mapping
+\begin{equation}
+q_x=-\beta_j\sin\Theta,\qquad q_y=\beta_j\cos\Theta.
+\label{eq:drive}
+\end{equation}
+This is not generally equivalent to one exact axis-angle rotation at finite
+angles. Physical joint coordinate coupling matters for diagonal bends;
+Section~\ref{sec:validation} reports the observed limitation.
+
+\subsection{Drive and solver configuration}
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Parameter & Working runtime value\\\midrule
+Drive type & Acceleration (mass-normalized)\\
+All five direct-joint stiffness / damping & 6400 / 240\\
+Linear / angular body damping & 2.0 / 10.0\\
+Physics frequency & 240~Hz\\
+Position / velocity solver iterations & 32 / 8\\
+Controller publishing frequency & 20~Hz\\
+Compatibility half-target slew limit & 15\degrees{}/s\\
+Effective direct-interval slew limit & 30\degrees{}/s\\
+Torque magnitude limit & 1.5~N\,m (software bound)\\
+Torque slew limit & 2.0~N\,m/s (software bound)\\
+\bottomrule
+\end{tabular}
+\end{center}
+These are simulator drive settings, not measured Young's modulus, beam
+rigidity, or a calibrated physical damper. The torque bounds are not
+hardware-safe operating specifications. The earlier $10^6$~N\,m software
+bound and 1000~N\,m example were removed because they drove the model directly
+to its angular stops and concealed changes in commanded torque.
+
+In position mode, the loader applies upward forces equal to the configured
+disc and virtual-link weights, using $g=9.81$~m/s$^2$. This explicitly
+compensates gravity; the reported holding test should therefore not be
+described as uncompensated, payload-bearing behavior. Compensation is enabled
+in both position and calibrated torque-admittance modes. Consequently, neither
+mode is an uncompensated hanging-load experiment.
+
+Targets are ramped locally rather than corrected instantaneously. Since base
+and split targets have different magnitudes but share the same local slew
+rate, uniform final targets do not guarantee uniform curvature during the
+transition. No settling-time sweep or transient constant-curvature proof
+has yet been recorded.
+
+\section{Confirmed twelve-to-six-disc normalization failure}
+The preserved original position controller has eleven intervals. If it
+publishes a 180\degrees{} total request to a five-interval leader, the final
+disc receives only
+\begin{equation}
+\Phi_{\mathrm{actual}}\simeq5\left(\frac{180\degrees}{11}\right)
+  =81.81818\degrees.
+\end{equation}
+The user's reported tip reading was 81.81815680578234\degrees{}, numerically
+consistent with this mismatch. The result is a command-normalization problem,
+not evidence that additional stiffness is required.
+
+The working loader now identifies the known position controller through the
+ROS publisher graph. A complete contiguous set of A/B publisher pairs is used
+to distinguish five-interval from eleven-interval sources. For an identified
+legacy source,
+\begin{equation}
+q_{\mathrm{adapted}}=q_{\mathrm{received}}\frac{11}{5}.
+\end{equation}
+Scaling happens before the local position clamp. A warning reports conversion.
+The working five-interval controller is not scaled again, and torque targets
+are not adapted. Manual publishers with a different identity are unchanged.
+
+The local source-built Humble rclpy delivers subscription messages without
+publisher-message metadata. The adapter therefore requires an unambiguous
+publisher for each topic and verifies node identity through graph endpoints.
+Incomplete discovery is retried. Multiple publishers or duplicate controller
+identities make conversion ambiguous; a warning/error is issued and automatic
+conversion is disabled. This is compatibility handling, not a guarantee against
+all conflicting ROS commands. Run one controller only. It recognizes the
+specified original topology and controller identity, not arbitrary remapped
+or renamed controllers.
+
+\section{Torque-commanded admittance control: implemented interface}
+The hybrid script publishes a scalar bending-torque command $\tau_c$ and a
+bending-plane direction $\Theta$. The current loader implements a calibrated
+quasi-static admittance law,
+\begin{equation}
+\Phi_{\mathrm{eq}}=180\degrees\frac{\tau_c}{1.0~\mathrm{N\,m}},
+\qquad |\tau_c|\leq1.0~\mathrm{N\,m}.
+\end{equation}
+The resulting equilibrium angle is distributed exactly as in position mode:
+one fifth at each direct disc-to-disc runtime joint. The ROS compatibility
+arrays still carry one tenth on both A and B topics, and the loader vector-sums
+the two halves into the full direct-interval target. The same strong
+acceleration drives then enforce the requested uniform-curvature equilibrium.
+Torque command slew is limited to 2.0~N\,m/s.
+
+The command scale was increased by a factor of 100 from the earlier
+0.010~N\,m-per-180\degrees{} mapping. The current 0--1.0~N\,m range is
+approximately 0--10.2~kgf\,cm and is therefore easier to compare with compact
+actuator ratings. This rescaling changes only the admittance interface and not
+the simulated equilibrium motion; it is not an experimentally identified
+moment--curvature law or a claim that a physical limb requires this torque.
+
+This is a \emph{torque-commanded admittance controller}, not raw open-loop
+body-torque actuation and not a measured physical constitutive law. Earlier
+raw-torque diagnostics produced 3.5555\degrees{} at 0.001~N\,m and
+7.1150\degrees{} at 0.002~N\,m, but curvature was nonuniform and depended on
+gravity and effective joint inertia. A temporary low-stiffness force-spring
+trial also concentrated curvature toward distal intervals. Those approaches
+were rejected because they did not reproduce the required constant-curvature
+shape.
+
+The active rescaled direct-topology bounded tests measured 18.0000\degrees{},
+90.0000\degrees{}, and 179.9999\degrees{} at 0.1, 0.5, and 1.0~N\,m. All five
+interval rotations were respectively approximately 3.6\degrees{},
+18\degrees{}, and 36\degrees{}.
+Negative torque produces the opposite signed target. These values verify the
+implemented software mapping; they must not be interpreted as hardware torque
+characterization. An explicit over-limit regression requested 1.5~N\,m; the
+controller applied 1.0~N\,m and measured 179.9999\degrees{}, with
+0.0001\degrees{} mapping error and approximately 36\degrees{} at every
+interval. This confirms the active 180\degrees{} cap in the tested path.
+
+The prior serial A/B topology reached only approximately 262.3\degrees{} for a
+270\degrees{} request and stopped near 52\degrees{} per later disc interval.
+Collision filtering, increased drive gains, and asymmetric A/B targets did not
+remove this ceiling and were not retained. Replacing each runtime serial pair
+with one direct disc-to-disc D6 joint produced a historical 270.0000\degrees{}
+result, with all five intervals at approximately 54.0000\degrees{}. That
+development result is retained as historical evidence; the active command is
+clamped to 1.0~N\,m and 180\degrees{}.
+
+While a nonzero torque command is active, incoming bend-position callbacks are
+ignored, preventing a stale 20~Hz position publisher from zeroing the torque
+command. The loader logs a warning when it first rejects a position command.
+Publishing zero torque releases this priority. One controller at a time remains
+the required experimental practice.
+
+\section{Six virtual strain gauges}
+\subsection{Placement and retained topic names}
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+Station & Disc & $s/L_0$ & Angles about circumference\\\midrule
+\texttt{one\_third} & \texttt{Disk\_02} & 0.40 & 0\degrees{},120\degrees{},240\degrees{}\\
+\texttt{two\_thirds} & \texttt{Disk\_03} & 0.60 & 180\degrees{},300\degrees{},60\degrees{}\\
+\bottomrule
+\end{tabular}
+\end{center}
+The original placement requirement was one-third and two-thirds of the limb
+length. With six discs, exact thirds lie between discs; the working rings
+use the nearest symmetric pair at 40\% and 60\%. Topic names are retained
+for compatibility. The second set is offset by 180\degrees{}; threefold
+120\degrees{} symmetry makes the combined rings appear staggered by 60\degrees{}.
+
+\subsection{Measured orientation to local curvature}
+Let $q_i$ be the normalized disc orientation, represented as a quaternion
+in $[w,x,y,z]$ order. At sensor disc $i$, the implementation forms
+\begin{equation}
+q_{\mathrm{rel},i}=q_{i-1}^{-1}q_{i+1},\qquad
+\boldsymbol{\omega}_i=\operatorname{rotvec}(q_{\mathrm{rel},i}).
+\end{equation}
+Quaternion sign is chosen so that the scalar part is nonnegative; the rotation
+vector consequently uses a shortest-path rotation. The local curvature
+estimate is
+\begin{equation}
+\hat\kappa_{x,i}=\frac{\omega_{x,i}}{2d},\qquad
+\hat\kappa_{y,i}=\frac{\omega_{y,i}}{2d},\qquad 2d=0.050~\mathrm{m}.
+\label{eq:kappa}
+\end{equation}
+For the first ring this uses discs 1 and 3; for the second it uses discs 2 and 4.
+Z rotation is not used in the bending-strain estimate. These are nominal-spacing
+finite-difference estimates, not differentiation of a measured deformable
+centerline. The orientation difference is expressed relative to the preceding
+disc; interpretation as centered curvature is approximate for general
+nonplanar bending.
+
+\subsection{Curvature to virtual axial strain}
+For a gauge angle $\alpha$, its nominal coordinates are
+$x=r\cos\alpha$, $y=r\sin\alpha$. The implemented strain convention is
+\begin{equation}
+\hat\varepsilon_i(\alpha)
+ =-\hat\kappa_{x,i}y+\hat\kappa_{y,i}x
+ =r\left(\hat\kappa_{y,i}\cos\alpha
+              -\hat\kappa_{x,i}\sin\alpha\right).
+\label{eq:strain}
+\end{equation}
+This is dimensionless. The published reading is
+\begin{equation}
+\hat\varepsilon_{\microstrain}=10^6\hat\varepsilon.
+\end{equation}
+For example, 10,000~\microstrain{} corresponds to a strain magnitude of 0.01,
+or 1\%. Positive and negative readings represent opposite bending sides
+under the implementation's coordinate convention; their correspondence to
+physical tensile/compressive polarity must be checked against a hardware
+gauge installation and longitudinal-axis convention.
+
+For ideal uniform curvature, substituting
+$(\kappa_x,\kappa_y)=\kappa(-\sin\Theta,\cos\Theta)$ gives
+\begin{equation}
+\varepsilon(\alpha)=r\kappa\cos(\alpha-\Theta).
+\end{equation}
+The ideal three-gauge ring has zero summed bending strain. A theoretical
+90\degrees{} bend over nominal length 0.125~m yields
+$r\kappa\approx0.2513$, or about 251,327~\microstrain{} at the extreme gauge
+position. This large value is a consequence of the assumed radius and
+kinematic equation, not a calibrated prediction for a practical gauge or
+proof that a real material can sustain that deformation. It is a calculated
+illustration, not a retained simulation measurement.
+
+\subsection{Independence from command and physical limitations}
+Readings use live disc poses, not desired phi or theta. They therefore respond
+to actual simulated motion and manually changed orientations without requiring
+a controller. The gauge markers are visual objects; they do not measure a
+deforming material surface.
+
+The model excludes measured axial extension, shear strain, torsional strain,
+constitutive behavior, finite-strain calibration, noise, thermal drift,
+hysteresis, gauge bonding, and sensor latency. Equation~\eqref{eq:strain} is
+an idealized kinematic emulation, not an experimentally validated strain field.
+A material law is not inferred from the drive stiffness. Use the term
+\emph{orientation-derived virtual bending strain} in research reporting.
+
+\subsection{Virtual Wheatstone-bridge layer}
+The current working implementation additionally converts each of the six
+virtual strain values to an ideal independent quarter-bridge voltage. Its
+explicit research assumptions are nominal resistance $R_0=350~\Omega$, gauge
+factor $GF=2.0$, and excitation $V_{\mathrm{exc}}=2.5$~V. If the active gauge
+occupies the selected bridge arm, its modeled resistance is
+\begin{equation}
+R_g=R_0(1+GF\varepsilon),
+\end{equation}
+and its differential output is
+\begin{equation}
+V_{\mathrm{out}}=-V_{\mathrm{exc}}
+\frac{GF\varepsilon}{4+2GF\varepsilon}.
+\label{eq:bridge}
+\end{equation}
+The sign is a bridge-wiring convention and must be matched to the eventual
+physical connection. Near zero strain, $V_{\mathrm{out}}/V_{\mathrm{exc}}
+\approx-GF\varepsilon/4$; thus 1000~\microstrain{} produces approximately
+$-0.5$~mV/V, or $-1.25$~mV at 2.5~V excitation.
+
+The voltage is published even when it is only a circuit extrapolation, while
+separate validity flags are false when $|\varepsilon|>3\%$ or
+$|V_{\mathrm{out}}/V_{\mathrm{exc}}|>25$~mV/V. A value with false validity
+must not be reported as a feasible physical foil-gauge measurement. At
+compressive strain $\varepsilon\leq-1/GF$, modeled active resistance is
+nonpositive and the voltage is published as NaN. The working model's predicted
+high-bend strains often exceed the 3\% flag. Consequently, this layer provides
+a traceable voltage-interface hypothesis, not a validated selection of a real
+gauge or a demonstration that a foil gauge can survive direct mounting.
+
+Matplotlib normally breaks a trace at a NaN sample. For visualization only,
+the working voltage plot maps these non-finite samples to a dashed
+$+V_{\mathrm{exc}}/2=+1.25$~V invalid-model boundary and emits a warning. The
+published ROS value remains NaN and the validity flag remains false, avoiding
+the false claim that the boundary is a feasible measurement. The voltage plot
+uses 0.02~V minimum vertical padding, rather than the strain plot's 1.0-unit
+padding, so finite changes from 1.0 to 1.25~V remain discernible.
+
+\section{Sensor-driven reconstruction and RViz}
+Each ring supplies three strain values. Inverting Equation~\eqref{eq:strain}
+uses the matrix
+\begin{equation}
+\mathbf{A}=r\begin{bmatrix}
+-\sin\alpha_1&\cos\alpha_1\\
+-\sin\alpha_2&\cos\alpha_2\\
+-\sin\alpha_3&\cos\alpha_3
+\end{bmatrix},\qquad
+\hat{\boldsymbol{\kappa}}=\underset{\boldsymbol{\kappa}}{\arg\min}
+\|\mathbf{A}\boldsymbol{\kappa}-\boldsymbol{\varepsilon}\|_2^2.
+\end{equation}
+Published microstrain is converted back to dimensionless strain first.
+The three readings estimate two bending components; a single ring is not a
+six-degree-of-freedom pose sensor. Axial stretch or torsion is not estimated.
+
+The two recovered curvature vectors are interpolated componentwise at interval
+midpoints. NumPy interpolation uses the nearest endpoint value outside the
+two ring locations. Each interval is assigned
+\begin{equation}
+\beta_i=d\|\hat{\boldsymbol{\kappa}}_i\|,
+\qquad\theta_i=\operatorname{atan2}(-\hat\kappa_{x,i},\hat\kappa_{y,i}).
+\end{equation}
+The generated six-disc URDF contains fifteen movable visualization joints:
+three per interval as in Equation~\eqref{eq:urdf}. The reconstructed joint states
+are published to \texttt{/joint\_states}; robot-state publisher converts them
+to TF using the supplied robot description. A static transform connects
+\texttt{map} to \texttt{soft\_limb\_disk\_00}.
+
+The RViz limb receives sensor-derived joint states, not the leader controller's
+commands. Nevertheless, since its inputs are generated from leader poses
+through the same strain equation used for inversion, reconstruction agreement
+is partly an internal consistency test. It is not independent validation of
+the strain model. Only two rings are available; localized bends outside or
+between those rings cannot generally be recovered uniquely.
+
+\section{ROS interface and plotting}
+\begin{longtable}{p{0.29\linewidth}p{0.64\linewidth}}
+\toprule
+Stream & Purpose and units\\\midrule
+\endhead
+Joint \texttt{roll/position} & Local bend target in degrees; base and pairs
+01--04 A/B. Identified legacy targets are converted by the adapter.\\
+Joint \texttt{yaw/position} & Bending-plane direction in degrees, wrapped
+around the circumference.\\
+Joint \texttt{roll/torque} & Scalar torque command in N\,m, interpreted through
+the calibrated admittance law.\\
+\texttt{measured\_tip/phi} & Norm of the sum of adjacent-disc local X/Y
+rotation vectors, converted to degrees.\\
+\texttt{measured\_tip/theta} & Direction from that accumulated vector in degrees.\\
+\texttt{measured\_tip/orientation} & Relative tip quaternion $[w,x,y,z]$.\\
+Ring \texttt{strain} & Three-element \texttt{Float64MultiArray}, microstrain.\\
+Ring \texttt{gauge\_1..3/strain} & Individual scalar microstrain channels.\\
+Ring \texttt{bridge\_voltage} & Three-element ideal quarter-bridge output in V.\\
+Ring \texttt{bridge\_valid} & Three-element 1.0/0.0 nominal-range flag.\\
+Ring \path{gauge_1..3/bridge_voltage} & Individual scalar voltage channels.\\
+Ring \path{gauge_1..3/bridge_valid} & Individual Boolean validity channels.\\
+Ring \texttt{orientation, phi, theta} & Ring pose relative to the base;
+quaternion and derived angles.\\
+\texttt{/robot\_description} & Generated URDF for robot-state publisher/RViz.\\
+\texttt{/joint\_states}, \texttt{/tf} & Reconstructed kinematic joint states
+and visualization transforms.\\
+\bottomrule
+\end{longtable}
+The corresponding topic prefixes are:
+\begin{itemize}
+\item joint commands: \path{/soft_limb/pair_XX/...};
+\item sensor rings: \path{/soft_limb/sensors/<station>/...}; and
+\item measured tip: \path{/soft_limb/measured_tip/...}.
+\end{itemize}
+
+The working launch starts two Matplotlib plotters: one subscribes to all six
+individual strain channels and one to all six bridge-voltage channels. Each
+uses two rows of three plots, a rolling 20~s history, and a 20~Hz refresh limit.
+The horizontal axis uses local monotonic wall time, not a synchronized
+simulation timestamp. Plot histories are not automatically exported as a
+research dataset. Timestamp alignment, recording, and replay need to be added
+or managed through a documented logging workflow.
+
+The station orientation topics publish each instrumented disc's quaternion
+relative to the base. During the September~24, 2026 full-launch regression,
+Isaac Sim initialized but the loader then exited because this relative
+quaternion was referenced before assignment in the sensor-publication path.
+The assignment was restored, and the headless verification harness was
+extended to execute the complete pose, strain, bridge-voltage, and station
+orientation publication path so this class of launch-only error is detected.
+The corrected installed loader then remained active for a 35~s headless
+full-entry-point test. That test also exposed a shutdown-only race: a signal
+could invalidate the ROS context during rendering before the next sensor
+publication. The loop now checks ROS context validity at entry and immediately
+before publishing, preventing this misleading termination traceback.
+A repeated 20~s test of the rebuilt installed loader reached the simulation
+loop and ended at the intentional timeout without a Python traceback. The
+expanded sensor-publication verifier also passed at 0.005~N\,m, with an
+expected bend of 90.0000\degrees{}, measured final-second range of
+90.0000--90.0000\degrees{}, and reported tracking error of 0.0000\degrees{}.
+
+\section{Recorded preliminary verification}\label{sec:validation}
+The direct runtime topology requires special treatment during command
+interpolation. The base interval receives one command, whereas each of the
+other four physical intervals receives the vector sum of compatibility
+commands A and B. Slewing both halves at the full 20\degrees{}/s produced a
+40\degrees{}/s physical target away from the base and only 20\degrees{}/s at
+the base. Although the final equilibrium remained uniform, this caused a
+visibly segment-wise transient. Each compatibility half is now limited to
+10\degrees{}/s, so all five physical interval targets initially advanced
+together at 20\degrees{}/s. The synchronized rate was subsequently increased
+to 30\degrees{}/s by using 15\degrees{}/s for each compatibility half. This
+preserves the commanded constant-curvature distribution during the bend while
+reducing transition time. The verification harness explicitly compares all
+five X/Y drive targets after the first update.
+An eight-second 180\degrees{} Isaac regression at the 30\degrees{}/s setting
+reported identical first-step targets $[0.0,0.125]$ degrees on all five direct
+joints, a final measured range of 179.9999--179.9999\degrees{}, and
+approximately 36\degrees{} at every interval (PASS).
+
+\subsection{Method and metrics}
+The headless harness opens the hanging six-disc asset, validates topology,
+applies the working drive/solver configuration, and receives commands through
+the actual ROS position controller. Its default run is 12~s of simulated
+time at 240~Hz (2880 physics steps); it measures the last simulated second.
+It does not start the complete RViz/plotter launch. Thus it is an end-to-end
+command-to-physics test, not a full graphical-launch validation.
+It now exercises the complete sensor-publication method, although it still
+does not validate the RViz and Matplotlib graphical processes themselves.
+
+For position tests through 180\degrees{}, the target tip quaternion is
+constructed from axis $\mathbf{a}(\Theta)$ and angle $\Phi_c$. Full orientation
+error is
+\begin{equation}
+e_R=\left\|\operatorname{rotvec}(q_{\mathrm{target}}^{-1}
+q_{\mathrm{tip}})\right\|,
+\end{equation}
+reported in degrees. Reported phi instead sums the local X/Y rotation vector
+$\operatorname{rotvec}(q_i^{-1}q_{i+1})$ over all five disc intervals and
+takes the norm of the result. Each local increment remains on its shortest
+quaternion path, but their sum can represent an accumulated bend above
+180\degrees{}. The raw published tip quaternion remains orientation-only and
+cannot by itself distinguish, for example, 0\degrees{} from 360\degrees{}.
+
+Harness tolerances are 2\degrees{} full orientation error and a 1\degrees{}
+peak-to-peak phi range during the final second. These are software-test
+tolerances, not calibrated measurement uncertainty. Isaac fast shutdown can
+obscure a raised exception in the process exit status; inspect the explicit
+\texttt{VERIFY RESULT: PASS/FAIL} and retain the output rather than relying
+on exit status alone.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{p{0.29\linewidth}p{0.20\linewidth}p{0.27\linewidth}l}
+\toprule
+Case & Final phi & Full tip error & Status\\\midrule
+Working controller, 180\degrees{}, theta=0 & 180.0001\degrees{} & 0.0001\degrees{} & PASS\\
+Legacy controller with adapter, same target & 179.9996\degrees{} & 0.0004\degrees{} & PASS\\
+Torque admittance, 0.1~N\,m & 18.0000\degrees{} & 0.0000\degrees{} mapping error & PASS\\
+Torque admittance, 0.5~N\,m & 90.0000\degrees{} & 0.0000\degrees{} mapping error & PASS\\
+Torque admittance, 1.0~N\,m & 179.9999\degrees{} & 0.0001\degrees{} mapping error & PASS\\
+Active cap, 1.5~N\,m requested & 179.9999\degrees{} & Applied 1.0~N\,m & PASS\\
+Historical pre-cap torque trial, 1.5~N\,m & 270.0000\degrees{} & 0.0000\degrees{} mapping error & PASS\\
+Large diagonal, 180\degrees{}, theta=45\degrees{} & About 178.93\degrees{} & About 10.25\degrees{} & Limitation\\
+User observation before compatibility fix & 81.8181568\degrees{} & Not recorded & Mismatch\\
+\bottomrule
+\end{tabular}
+\caption{Individual recorded results. The diagonal result is retained from
+the prior working drive-map test and README, not a new diagonal trial of the
+latest compatibility adapter. No repeated-trial statistics are claimed.}
+\end{table}
+
+The successful tests printed a final-second range of
+179.9996--179.9996\degrees{} at four decimal places. This establishes no
+visible variation at the reported precision under those conditions, not
+mathematically zero oscillation. Adjacent-disc orientation increments were
+approximately 36\degrees{} in the single-axis test. Matching orientation
+increments does not by itself validate disc-center geometry, payload
+robustness, hardware behavior, or all-direction performance.
+
+Six offline adapter regressions passed: legacy scaling, working no-double-scale,
+manual publisher preservation, incomplete graph detection, duplicate controller
+ambiguity, and the local Humble message-only callback. A real ROS test using
+the original publisher also confirmed base 36\degrees{} and an algebraic
+total of 180\degrees{} across nine active drives. The ROS package rebuilt
+successfully after the correction.
+
+\section{Third objective: three-module hanging snake}
+The verified single-module design was extended into a serial hanging robot
+named \texttt{soft\_3\_working}. The configuration contains three six-disc
+modules (18 physical discs total), five actuated intervals per module
+(15 actuated intervals total), and two fixed inter-module connectors. The
+uppermost disc is kinematic, leaving the complete chain suspended under
+gravity. Each module receives its own bending-torque command $\tau_{c,j}$ and
+bending-plane direction $\theta_j$, for $j\in\{1,2,3\}$. The generator,
+loader, controller, plotter, verifier, launch, and USD filenames use
+the same shortened \texttt{soft\_3\_working} naming convention. The established
+\path{/soft_snake/module_N} ROS topic namespace is retained to avoid breaking
+recorded topic-based experiments. The existing active
+admittance law is applied independently,
+\begin{equation}
+  \phi_j=180\degrees{}\frac{\tau_{c,j}}{1.0~\mathrm{N\,m}},
+  \qquad |\tau_{c,j}|\leq1.0~\mathrm{N\,m},
+\end{equation}
+with $|\phi_j|\leq180\degrees{}$. Within each module, the total target is
+distributed uniformly over its five physical intervals and all five targets
+use the same slew rate. The connectors are not assigned a bend command, so
+they transmit the terminal pose of one module to the base of the next.
+
+The sensing layout is repeated locally on every module. One ring of three
+gauges lies at one-third module length at $0\degrees{}$, $120\degrees{}$, and
+$240\degrees{}$; a second ring lies at two-thirds length at $180\degrees{}$,
+$300\degrees{}$, and $60\degrees{}$. Thus the serial robot exposes 18 strain
+channels, 18 ideal quarter-bridge voltage channels, and 18 validity flags.
+The per-gauge namespace is
+\path{/soft_snake/module_N/sensors/<station>/gauge_G/<quantity>}.
+The presentation records the 18 bridge-voltage channels rather than repeating
+the strain plot. Simulator screenshots use Isaac Sim's \emph{Grey Studio}
+viewport light rig, which the working loader selects programmatically before
+the capture. The \texttt{soft\_3\_working} ROS launch now starts the live
+18-channel bridge-voltage plotter together with Isaac Sim; plotting begins as
+soon as sensor messages are available.
+
+The Linked branch adds a horizontal circular-tip trajectory using a
+minimum-command-energy constant-curvature model. Its section kinematics are
+adapted from the constant-curvature construction reviewed by Webster and
+Jones~\cite{webster2010}. The forward model composes
+the symmetric half-translation/rotation/half-translation transform for all
+five intervals in each module and includes one straight disc-pitch span for
+each rigid connector. For a requested radius $r$ and vertical drop $h$ from
+the fixed base, the startup optimizer solves
+\begin{equation}
+ \underset{\boldsymbol{\tau}}{\operatorname{minimize}}\quad
+ E_c=\frac{1}{2}\sum_{j=1}^{3}w_j\tau_j^2,
+ \qquad
+ \text{subject to}\quad x_{\mathrm{tip}}=r,\quad
+ z_{\mathrm{tip}}=-h,\quad |\tau_j|\leq1~\mathrm{N\,m},
+ \label{eq:circle_energy_proxy}
+\end{equation}
+where $\phi_j=\pi\tau_j$ under the existing 180-degree-per-newton-metre
+mapping. Quadratic elastic-energy densities arise in rod models under linear
+constitutive assumptions; Cosserat-rod continuum-robot mechanics provide a
+more complete load-dependent treatment~\cite{rucker2011}. However, the
+variables $\tau_j$ here are normalized command inputs rather than identified
+section moments, and the weights $w_j$ are not calibrated stiffnesses.
+Therefore, Equation~\eqref{eq:circle_energy_proxy} is a repository-specific
+quadratic command-effort proxy, not the mechanical strain-energy equation from
+that literature. Equal default weights are used. The constrained problem is
+solved with the SLSQP method described by Kraft~\cite{kraft1988}; multiple
+starting points reduce dependence on a local initial guess. After solving one
+planar posture, the controller holds all three torque magnitudes constant and
+rotates their common bending plane. Isotropy about the vertical base axis then
+rotates the entire modeled endpoint without changing its radius, height, or
+$E_c$. This is more efficient and numerically cleaner than independently
+solving an inverse-kinematics problem at every trajectory sample.
+
+The modeled base-to-tip centerline contains 15 actuated intervals and two
+rigid connector spans, each with a 0.025~m pitch. Its total length is therefore
+$L=(15+2)(0.025)=0.425$~m. The default circle radius is derived from this
+geometry as $r=L/2=0.2125$~m rather than being an unrelated fixed value.
+Together with world height $z=0.40$~m and base height $z_b=0.75$~m, this gives
+module bends of approximately $(22.5768,21.6146,7.6409)\degrees{}$ and commands
+$(0.125427,0.120081,0.042449)$~N\,m. The normalized energy proxy is
+$E_c=0.0159766$. A six-second initial hold allows the posture to settle before
+the 54-second revolution starts. The longer period preserves approximately the
+earlier tangential tip speed despite the larger radius. The loader now publishes the measured final
+disc position on \path{/soft_snake/tip/world_position}; the controller also
+publishes target position, Euclidean error, and energy proxy under
+\path{/soft_snake/circle/}.
+
+An Isaac Sim headless full-revolution regression passed. It recorded a mean
+radius of 0.2123392~m, radial peak-to-peak variation of 0.0007649~m, mean
+height of 0.3998733~m, height peak-to-peak variation of 0.0007060~m, and
+time-indexed RMS target error of 0.0272539~m. Maximum absolute torque was
+0.125427~N\,m. The path is therefore flat and circular to the reported
+simulation tolerances. Equation~\eqref{eq:circle_energy_proxy} remains a
+normalized command/elastic-energy proxy, not calibrated actuator work,
+electrical energy, or mechanical energy in joules.
+
+A 12-second headless regression commanded
+$(\tau_{c,1},\tau_{c,2},\tau_{c,3})=(0.50,0.75,1.00)$~N\,m and
+$(\theta_1,\theta_2,\theta_3)=(0,90,-90)\degrees{}$. Measured module bends
+were 90.0047476\degrees{}, 134.9999084\degrees{}, and
+179.9998960\degrees{}, respectively. Corresponding absolute tracking errors
+were 0.0047476\degrees{}, 0.0000916\degrees{}, and 0.0001040\degrees{}.
+The final-second ranges were 0.0001642\degrees{}, 0.0000568\degrees{}, and
+0.0000713\degrees{}. Residual bends across the two fixed connectors were
+0.0000672\degrees{} and 0.0000394\degrees{}. All five first-step targets were
+synchronized within each module, 18 gauge publishers were detected, and the
+test returned \texttt{PASS}. These results validate the software realization,
+not physical torque or strain calibration.
+
+\subsection{Hybrid control of the 12-disc quadruped}
+The active working quadruped returns to the original five-limb assembly based
+on \path{soft_limb_position_control.usd}. Each member contains 12 discs and 11
+physical intervals. The active working simulator is an exact geometry-and-
+physics copy of the preserved old grounded quadruped except for one explicitly
+authorized mounting correction. The original limb translations,
+$\pm90\degrees{}$ placement rotations, 1.0~m initial height, endpoint
+attachments, locked body bending, split-D6 topology, force-drive stiffness and
+damping, contact parameters, solver settings, and camera are retained.
+The left legs receive a net 180\degrees{} rotation about their local
+longitudinal axes. Starting from the preceding all-leg-180 configuration,
+FrontRight and RearRight receive a second 180\degrees{} axial turn and thus
+have a net 360\degrees{} rotation, which is orientation-equivalent to zero.
+Combined with the opposite $\mp90\degrees{}$ placement rotations, this makes
+the same positive torque sign bend all four legs downward in world space.
+Neutral theta is zero for every leg. No
+vertical-leg reinterpretation, height change, collision change, or new USD
+geometry is active. The intermediate six-disc quadruped integration was
+explicitly overwritten rather than retained.
+
+For limb $i$, the command pair is $(\tau_{c,i},\theta_i)$. The first quantity
+is the same bounded torque-admittance input used elsewhere in this repository,
+not raw applied joint torque; the second is the held theta position. With
+$N=11$, $\tau_{\max}=1$~N\,m, and $\phi_{\max}=180\degrees{}$, the implemented
+target distribution is
+\begin{align}
+ q_{i,0} &= \frac{\tau_{c,i}}{\tau_{\max}}
+             \frac{\phi_{\max}}{N},\\
+ q_{i,k,A}=q_{i,k,B} &= \frac{\tau_{c,i}}{\tau_{\max}}
+             \frac{\phi_{\max}}{2N},\qquad k=1,\ldots,10.
+ \label{eq:quadruped_hybrid_distribution}
+\end{align}
+Thus the base joint contributes one full interval and each later A/B pair
+contributes two half intervals, giving a nominal total bend of
+$\phi_i=180\tau_{c,i}$ degrees for torque expressed in N\,m. Uniform interval
+distribution follows the piecewise constant-curvature assumption reviewed by
+Webster and Jones~\cite{webster2010}; the numerical torque-to-angle law is a
+repository-specific command mapping and is not attributed to that publication
+or claimed as a calibrated physical constitutive law.
+
+Torque commands are clipped to $\pm1$~N\,m and slew-limited to
+10.0~N\,m\,s$^{-1}$. Roll stiffness/damping are
+$2.0\times10^7/4.2\times10^4$, and yaw stiffness/damping are
+$3.0\times10^7/5.1\times10^4$. Relative to the preceding pressure-like
+configuration, stiffness is multiplied by four while damping is doubled.
+Under the simplified second-order interpretation, this doubles natural
+frequency while approximately preserving damping ratio, producing an
+intentionally immense-rigidity response without relying on excessive damping
+that would slow actuation. To dissipate free-body and contact-induced motion,
+every quadruped disc and virtual-link rigid body receives linear damping 5.0
+and angular damping 25.0.
+Theta targets retain the original $\pm25\degrees{}$ joint limit and use a
+120~degree-per-second target slew. Every controller parameter uses
+the form \path{<limb>.phi_torque} or \path{<limb>.theta}. The body torque and
+all theta defaults are zero; each leg defaults to +0.50~N\,m for the common-sign
+downward-bending posture.
+
+The quadruped now uses measured-bend feedback rather than assuming that the
+open-loop equilibrium target is achieved under load. Let
+$\hat{\phi}_i$ be the signed accumulated roll bend obtained from consecutive
+disc orientations, and let
+$\phi_{d,i}=180\tau_{c,i}$ degrees. With a first-order measurement filter of
+time constant 0.015~s, the implemented outer-loop correction is
+\begin{align}
+ e_i &= \phi_{d,i}-\hat{\phi}_i,\\
+ c_i &= \operatorname{sat}_{90\degrees{}}
+       \left(1.2e_i+\int 4.0e_i\,dt\right),\\
+ \phi_{t,i} &= \operatorname{sat}_{250\degrees{}}
+       \left(\phi_{d,i}+c_i\right).
+ \label{eq:quadruped_bend_feedback}
+\end{align}
+The corrected total target $\phi_{t,i}$ is distributed using
+Equation~\eqref{eq:quadruped_hybrid_distribution}. The 250\degrees{} internal
+cap limits the base-joint target to approximately 22.73\degrees{}, below the
+25\degrees{} physical joint bound. This compensator changes the internal
+equilibrium request; it does not convert the repository command into a
+calibrated physical torque measurement.
+
+For the responsive GUI configuration, the physics frequency is 120~Hz, the
+render frequency is 60~Hz, and the per-body solver settings are 24 position
+and 6 velocity iterations. This replaces the former 240~Hz, 32/8 configuration,
+which imposed substantially more physics work per simulated second and could
+cause the articulated five-limb model to be displayed below real time on the
+test computer. The torque slew and feedback gains were increased at the same
+time to reduce command rise and load-compensation settling times; the high
+joint and rigid-body damping values were retained to limit oscillation.
+The GUI loop renders once per two physics steps, giving the intended 60~Hz
+display target instead of issuing one render call at all 120 physics steps.
+
+A final 1200-step (10 simulated second) headless Isaac Sim test using the
+immense-stiffness drive tuning commanded +0.50~N\,m and zero theta on all four
+legs, corresponding to a desired bend of 90\degrees{}. Final measured bends
+were 89.9538\degrees{} (front-left), 89.8663\degrees{} (front-right),
+89.3435\degrees{} (rear-left), and 89.4558\degrees{} (rear-right). The maximum
+absolute final error was 0.6565\degrees{}. At 600 steps (5 simulated seconds),
+the corresponding values were 89.3593\degrees{}, 89.2297\degrees{},
+90.0711\degrees{}, and 90.0324\degrees{}, showing rapid approach and strong
+holding. A more aggressive 16/4 solver trial
+was rejected because its rear legs reached only approximately
+58--60\degrees{}. This demonstrates simulated
+load-compensated tracking for this test condition; it is not hardware
+validation or proof of stability for every command and contact state.
+The phrase ``pressure-like'' describes the intended simulated response only;
+the drive gains do not model chamber pressure, hyperelastic rubber, pneumatic
+flow, hysteresis, or measured membrane properties.
+
+A 240-step headless startup test and a 1600-step headless live-command test
+completed. The latter applied 0.1~N\,m and 5\degrees{} to the front-left limb.
+No missing prim, invalid joint, fixed-attachment, ROS publisher, segmentation
+fault, or PhysX startup failure occurred. Those two early checks established
+software integration and command delivery only; the later standing-bend and
+COG-aware crawl tests below provide the corresponding bounded motion results.
+Broad contact stability and physical torque calibration remain open tests.
+The source diff against the preserved old simulator contains only the hybrid
+control constants, subscriber/controller implementation, and corresponding
+status text. This guards against unintended geometry or physics changes. The
+previous vertical-stance and 0.021~m flat-layout trials are rejected development
+iterations and are not part of the active configuration.
+
+\subsection{COG-aware quasi-static quadruped crawl}
+The simulator now exposes the state needed to gate each leg lift using the
+current support geometry. For rigid bodies $b=1,\ldots,B$, with measured world
+positions $\mathbf{r}_b$ and authored masses $m_b$, the whole-robot center of
+gravity is computed at 30~Hz as
+\begin{equation}
+ \mathbf{r}_G=\frac{\sum_{b=1}^{B}m_b\mathbf{r}_b}
+                    {\sum_{b=1}^{B}m_b}.
+ \label{eq:quadruped_cog}
+\end{equation}
+All disc and virtual-link rigid bodies are included. The distal center of
+Disc~11 from each leg supplies the corresponding foot point. These values are
+published on \texttt{/quadruped/cog} and \texttt{/quadruped/feet}, respectively,
+with simulation timestamps. A third topic, \texttt{/quadruped/bends}, reports
+the measured total bend of each leg for closed-loop phase acknowledgement. A
+fourth topic, \texttt{/quadruped/leg\_bases}, contains the measured position and
+scalar-first quaternion of each body-attached Disc~00. It provides the moving
+local frame needed to compare a desired world-space foot point with the
+constant-curvature leg geometry.
+
+For a candidate swing leg, the other three measured foot projections form a
+support triangle. After counterclockwise ordering, the implemented signed
+static-stability margin is
+\begin{equation}
+ s=\min_e
+ \frac{\left[\left(\mathbf{p}_{e+1}-\mathbf{p}_e\right)\times
+ \left(\mathbf{p}_G-\mathbf{p}_e\right)\right]_z}
+ {\left\|\mathbf{p}_{e+1}-\mathbf{p}_e\right\|_2}.
+ \label{eq:quadruped_support_margin}
+\end{equation}
+Thus positive $s$ places the projected COG inside every edge of the triangle.
+This use of projected COG and the support polygon follows the classical static
+stability treatment of quadruped creeping gaits by McGhee and
+Frank~\cite{mcghee1968}. The active lift gate is strictly positive at
+$s\geq0.020$~m and requires all support-foot centers to remain below 0.03~m.
+During lift, swing, placement, and reload, $s<0.005$~m immediately replaces
+the foot and enters recovery. A COG-height loss greater than 0.025~m from the
+settled standing value triggers the same response. The superseded negative
+40~mm tolerance was unsafe because it explicitly permitted a lift while the
+projected COG was outside the support triangle.
+
+The discontinuous/static walking structure was additionally informed by
+Godage, Nanayakkara, and Caldwell's continuum-limb quadruped
+study~\cite{godage2012}. Their experimental crawl coordinates body support and
+foot motion, while their model uses inverse position/velocity kinematics and a
+computed-torque plus PD formulation. The present implementation does not claim
+their inverse dynamics or pneumatic hardware model. It adopts the transferable
+principle that the projected COG should be moved into the three-foot support
+region before the fourth foot follows a smooth lift--advance--lower path. Their
+reported warning that excessive input can produce jumping is consistent with
+the rejected fast-unload trials in this simulation.
+
+The separate \path{control_quadraped_walk_working.py} controller first settles
+the robot and then evaluates all four possible support triangles. It selects
+the safest admissible next leg and advances through shift, lift, swing, place,
+reload, and recovery phases. The target is the measured support-triangle
+incenter, which maximizes minimum edge distance. A four-foot neutral settling
+window precedes correction. When the positive reserve is inadequate, a
+rate-limited integral correction can request up to 0.100~m virtual stance
+offset; loaded-pose commands are bounded to $\pm0.080$~N\,m and
+$\pm3.5\degrees{}$. Correction freezes once the reserve is adequate and can
+resume if swing-leg mass redistribution erodes it.
+Loaded-pose constant-curvature inversion is calibrated only after all four
+legs settle near 90\degrees{}. Unbounded absolute analytical IK
+was rejected after it produced approximately 0.18~m lateral tip divergence in
+a mounted, load-bearing trial. A candidate that remains unsafe for 60~s is
+re-evaluated without forcing selection of a worse triangle.
+The diagnostic topic \texttt{/quadruped/walk\_state} records simulation time,
+selected leg and phase indices, signed margin, projected COG, and support
+target. The manual standing and crawl controllers must not publish
+simultaneously.
+
+The active controller uses command acknowledgement rather than elapsed time to
+advance. Only the selected leg receives a changed command. The installed Isaac
+Sim Spot example was inspected as a controller-architecture reference. It
+observes base linear and angular motion, projected gravity, joint state, and
+the previous action before applying a learned rigid-joint policy. The learned
+policy and its joint targets are not transferable to the continuum legs and
+were not copied. The applicable principles were retained: feedback at every
+control update, body-motion observation, and continuity from the preceding
+action. Accordingly, selected-leg torque and theta commands follow the cubic
+zero-slope interpolation
+\begin{equation}
+ q_c(t)=q_0+\left(q_f-q_0\right)\left(3u^2-2u^3\right),\qquad
+ u=\operatorname{clip}\!\left(\frac{t-t_0}{T},0,1\right),
+ \label{eq:quadruped_smoothstep}
+\end{equation}
+where $T$ is 20.0~s for lift/unload, 6.0~s for swing, and 20.0~s for
+placement; reload then adds a minimum 1.0~s confirmation hold. After this
+interpolation, a stateful limiter independently restricts torque-command rate
+to 0.020~N\,m/s and theta-command rate to 0.20\degrees{}/s. Thus a delayed
+callback or phase transition cannot bypass the slow-motion envelope. The
+selected leg uses a bounded empirical local inverse: phi torque controls slow
+unloading/loading and theta controls the forward sweep. The lift equilibrium
+is 0.30~N\,m (54\degrees{} on the command-admittance scale). The empirical
+theta sweep is 0.5\degrees{} and the nominal Cartesian baby step is 3~mm.
+When an applied leg command is at or below 0.40~N\,m, the simulator
+clears that leg's PI integral and uses its direct equilibrium target. This
+separates the airborne and load-bearing regimes: the unloaded leg no longer
+interprets the expected loss of contact-induced bend as an error, while the
+three support legs retain load compensation. A first-order
+filter with gain 0.15 estimates planar COG
+velocity from successive COG samples. Fifteen consecutive 30~Hz samples must
+confirm a filtered planar COG speed no greater than 0.015~m/s and the requested
+foot geometry: at least 1.5~mm vertical clearance within a 0.20~m continuum-arc
+sanity bound for lift, at least 2~mm planar motion for swing, and return within
+3~mm of the recorded ground height for placement/reload. Minimum phase times
+only reject transient samples. If confirmation is absent, the command is held
+and the measured bend, foot displacement, Cartesian error, and COG speed are
+logged. The 20-field \texttt{/quadruped/walk\_state} message also includes the
+desired foot point and active COG-shift offset.
+
+A bounded 2400-step test at 120~Hz (20 simulated seconds) completed five
+lift/swing/place/reload cycles without bypassing the support gate. Final bends
+were 89.302503\degrees{}, 88.461377\degrees{}, 90.329667\degrees{}, and
+90.212632\degrees{} for front-left, front-right, rear-left, and rear-right.
+The final COG was $(0.134400,0.005882,0.073436)$~m and its reported displacement
+from the first feedback sample was
+$(+0.133264,+0.005882,-0.913767)$~m. The large vertical component primarily
+records settling from the authored 1.0~m initial height. The horizontal result
+also includes settling and contact transients, so it is an observed integration
+result rather than an isolated measure of gait effectiveness or energetic
+efficiency. Those results belong to the superseded timer-driven controller.
+In the active rate-limited slow-motion regression, 7200 steps (60 simulated
+seconds) confirmed a complete front-right shift/lift/swing/place/reload
+sequence. It then confirmed front-left lift and swing and entered placement
+before bounded shutdown. The
+installed simulator exited normally without a Python exception or segmentation
+fault, and no timer-only transition was observed. This establishes two
+sequential feedback-confirmed lift/swing motions, including one complete leg
+sequence. It does not yet establish a complete
+repeatable four-leg cycle, continuous dynamic walking, hardware performance, or
+a guarantee across all terrains and contact states.
+
+An additional 12,000-step installed-code run on November~2, 2026 identified an
+important experimental-control confound: a controller process launched on
+October~22 remained alive and simultaneously published the obsolete nine-field
+state format and leg commands. This duplicate explained why otherwise
+identical runs alternately ignored new torque targets. After terminating only
+the stale process, a live topic sample contained the expected 20 fields and the
+active controller completed front-left lift, swing, placement, and reload. It
+then selected front-right and entered lift before the bounded simulator exited
+normally. The result validates one complete sequential leg action under a
+single publisher; it does not yet establish a full four-leg gait cycle. Future
+trials must record the output of
+\texttt{pgrep -af control\_quadraped\_walk\_working.py} as a pre-run control.
+
+On November~5, 2026, GUI evidence showed that the preceding sequence was not
+repeatable walking: stance feet slid, the projected COG left the support
+triangle, and the robot collapsed while attempting to unload one leg. The
+active simulator therefore binds a dedicated physics material to each distal
+red Disc~11 foot ($\mu_s=3.0$, $\mu_d=2.5$, maximum combine); the floor uses
+$\mu_s=1.5$ and $\mu_d=1.2$. Tests then measured approximately 11~mm loss of
+support margin during a slow 0.30~N\,m unload. This measurement motivated the
+positive 20~mm pre-lift and 5~mm emergency reserves.
+
+The revised guard prevented the photographed failure. One intermediate run
+locked 15.1~mm, completed lift, and entered swing; at 5.0~mm the controller
+replaced the foot and recovered before the COG crossed an edge. In the final
+8,000-step bounded run, only 11.4~mm could be established against the active
+20~mm requirement, so all four feet remained grounded and Isaac Sim exited
+normally. This validates fail-safe refusal/recovery rather than locomotion.
+The current model has not demonstrated repeatable walking; reliable stance
+control capable of producing the required COG reserve remains open research.
+
+\subsection{Experimental diagonal-pair trot: November 23, 2026}
+The separate \path{scripts/control_quadraped_trot_working.py} alternates
+front-left/rear-right and front-right/rear-left with four-foot transfer holds.
+Lift and placement use 10~s ramps; sweep uses 6~s. The unload command is
+0.40~N\,m and the sweep is 0.5 degrees. The existing command rate limiter remains.
+Unlike the three-foot static support model, two point contacts provide no
+positive-area support polygon. Distance from projected COG to the finite
+support diagonal is therefore only an experimental heuristic, not a dynamic
+stability proof. The 10~mm entry and 25~mm recovery thresholds are engineering
+trial settings, not literature-derived stability bounds. Contact is inferred
+from foot height; ground reaction forces are not measured. Recovery is latched
+and commands a gradual return to standing. Dynamic balance and repeatable
+forward locomotion remain unvalidated.
+
+\subsection{Video reference crawl, December 18, 2026}
+The sampled views of \path{quadraped_standup_walk.avi} show a flat start
+and an arched stance. The support triangles in \path{walking_v6.mp4}
+illustrate the discontinuous gait in Figs.~6 and 8 of Godage et al.\cite{godage2012}.
+The optional \path{reference_walk_working.py} preview prescribes three
+stationary tips during swing. Each swing now spans the full three-second
+step. For normalized step time $u\in[0,1]$, forward progress follows
+$10u^3-15u^4+6u^5$ and lift follows $18[4u(1-u)]^3$~mm. Both have
+zero endpoint velocity and acceleration. After a 1.5~s startup blend,
+the horizontal body path in millimeters at walking time $s$ is
+\[
+ (x,y)=(32s/12+8\sin(\pi s/3),-26\sin(\pi s/6)).
+\]
+This design overlaps weight transfer with swing across leg handoffs.
+The selected rear-left, front-left, rear-right, front-right sequence,
+32~mm stride and 18~mm lift are design choices. The physics controller
+retains the original segmented timing in \path{calibration_pose} for
+its transfer-distance calculation. Each circular arc
+interpolates its root and tip with variable length. Prescribed transforms
+bypass contact dynamics and do not establish mass-weighted balance,
+feasible actuator commands or the inverse dynamics of Eq.~14 in the paper.
+
+\subsection{Dynamic crawl experiment, December 18, 2026}
+The \path{SOFT_PHYSICS_WALK=1} branch uses the original free body and
+four 12-disc legs. PhysX integrates gravity, friction, D6 drives and contact.
+After four seconds the controller adds opposing moments across consecutive
+discs about the proximal local X direction. A nominal command of 0.50
+requests a 90-degree servo equilibrium and adds 0.050~N\,m per interval.
+The explicit moment excludes the solver's drive reaction. This is a hybrid
+actuator experiment and does not establish torque-only locomotion.
+Filtered distal normal forces and the measured mass-weighted COG
+gate the crawl using Eq.~\eqref{eq:quadruped_support_margin}.
+An early trial tipped after unloading, reducing COG height from about
+74 to 24~mm. Its translation is excluded from gait performance.
+Static margins alone cannot detect every tipping event.
+The subsequent controller uses a 15-percent exponential update of vertical
+contact forces and a 30~Hz stance loop. Lift requires a projected margin
+above 3.5~mm for ten updates. Swing requires less than 0.05~N on the
+selected foot and more than 4~mm elevation. A failed unload after 1.8~s
+requests recovery. These thresholds are experimental settings.
+In the 1,681-step trial, lift began at 7.27~s. Rear-left force was
+2.52~N at 9~s. Recovery began at 9.10~s and COG height remained
+71.9~mm at 14~s. No step was confirmed.
+
+\subsection{Standalone reference tracking experiment}
+The new \path{run_dynamic_crawl_working.py} builds the free quadruped
+with the existing USD assembly helpers. \path{dynamic_crawl_working.py}
+samples the kinematic trajectory as a desired displacement. With the same
+leg order as the preview, the controller evaluates the minimum signed
+distance from the projected mass center to the three support edges and
+measures vertical force at each distal disc. The 32~mm advance and
+18~mm elevation are targets. The physical model retains its fixed link
+lengths. A force-mode angular servo at each D6 joint is limited to
+12~N\,m. Equal and opposite moments across successive discs supplement
+the servo, bounded to 0.04~N\,m per interval. These trial settings have
+no hardware calibration. Prescribed disc transforms are excluded.
+An intermediate headless trial detected rear-left clearance at 10.067~s.
+One control update later the signed margin was $-1.37$~mm and the
+filtered rear-left normal load was 0.040~N. The controller entered
+recovery. This demonstrates transient unloading only. The measured
+foot path diverged laterally from the desired reference.
+With a 26~mm entry threshold and force-dependent release, the 2,401-update
+trial detected clearance at 9.467~s and entered recovery at 9.667~s.
+The rear-left load had returned to 2.39~N and the margin had fallen to
+$-1.84$~mm. No full step was confirmed.
+
+\paragraph{Continuous balance correction.}
+The revised experiment projects the horizontal mass center 0.15~s ahead
+using filtered velocity. Steering responds to the smaller of the measured
+and projected margins throughout transfer and swing, targeting 35~mm.
+The prediction assumes fixed support points during the projection interval.
+To limit the outward sweep during unloading, the commanded curvature
+varies along the leg. Three proximal, six middle and two distal intervals
+receive respective offsets of $-22$, $+14$ and $-9$ degrees at full amplitude.
+Their sum is zero. This departs from uniform curvature within a leg.
+The controller retains the measured-at-release bend command briefly before
+restoring stance. Trial thresholds are empirical. The landing log separates
+pre-lift drift from displacement between force-based contact transitions.
+In a 32~s trial the rear-left foot cleared at 13.033~s and reloaded at
+13.233~s. Between those events it moved 29.9~mm forward and 34.1~mm
+laterally. Before clearance it had already moved 153.2~mm forward and
+145.6~mm laterally. The forward component alone therefore overstates
+tracking performance. The front-left attempt triggered recovery at
+23.833~s with a negative 6.75~mm margin. The revised controller limits
+the additional release to 110 degrees and requests recovery if the filtered
+load exceeds 0.4~N at this limit. In the 30~s retest, recovery began at
+22.533~s with 3.01~N on the front-left tip and a 37.4~mm support margin.
+All four feet carried load at 30~s. No complete gait cycle was observed.
+
+\paragraph{Standing vibration experiment, December 22, 2026.}
+An intermediate trial used 240~Hz physics with 64 position iterations,
+one velocity iteration and linear and angular damping settings of 20 and
+70. Rendering remains at 60~Hz. The controller samples at 30~Hz.
+For each one-second window, the diagnostic computes the root mean square
+of second position differences across time, Cartesian components and
+either 12 body disc centers or four distal centers. The metric rejects
+constant translation but includes intended acceleration and can miss
+high-frequency vibration. In the interval from 5 to 6~s, the baseline
+body and foot values were 1.878 and 1.106~mm. The revised trial measured
+0.00112 and 0.00022~mm. COG height at 6~s decreased from 131.7 to
+77.9~mm. The two standing postures therefore differ.
+Full-rate sampling exposed 3.43~mm of residual movement in that trial.
+The selected configuration uses 480~Hz and 32 position iterations with
+the same damping and one velocity iteration. During seconds 7--8 of the
+standing-only test the maximum per-axis range across all 60 disc centers
+was 1.336~mm at physics rate and 0.113~mm after sampling at 60~Hz.
+COG height was 83.3~mm. The latter sampling rate approximates display
+cadence. The test was headless. A separate 960~Hz trial with 16 position
+iterations exhibited drift and was rejected. During gait trials, horizontal
+stance-foot displacement exceeding 8~mm now requests recovery.
+
+\paragraph{Load-bearing stance, December 22, 2026.}
+The standing-only controller uses mean body-disc height as a separate
+diagnostic from whole-robot COG height. At six seconds the baseline
+measured 106.8~mm and 57.9--62.1 degrees of leg bend. Increasing the
+roll torque limit from 12 to 36~N\,m gave identical readings. The retained
+12~N\,m configuration begins at a 135-degree target after a two-second
+ramp. At 30~Hz it adds up to 0.6 degrees per update to each target
+while measured bend is below 89 degrees, capped at 166 degrees.
+This one-sided correction holds its value during overshoot. At 12~s the
+body reached 153.1~mm. Bends were 95.9, 98.0, 101.8 and 100.9 degrees
+in FL, FR, RL, RR order. Normal loads were 2.48, 2.94, 2.78 and 2.43~N.
+The last-second maximum disc range was 1.35~mm at physics rate and
+0.25~mm at display cadence. Exact 90-degree tracking remains unresolved.
+
+\paragraph{Four-foot transfer experiment.}
+The \path{SOFT_SHIFT_ONLY=1} mode retains the standing controller.
+After at least 12~s it requires body height above 140~mm, planar COG
+speed below 5~mm/s and each filtered distal load above 0.4~N.
+The measured front-left, rear-left and rear-right centers define the
+candidate support triangle. The front-right foot remains loaded.
+The signed margin uses Eq.~\eqref{eq:quadruped_support_margin}.
+The common steering command adjusts at up to 1.2 degrees per second.
+In the original controller, thirty consecutive control samples above 3.5~mm clearance and below
+5~mm/s planar speed trigger a hold. Clearance below 3~mm resumes
+correction. Foot drift above 8~mm, a filtered load below 0.2~N or a
+15~mm COG height loss requests a gradual return to neutral steering.
+This experiment tests the projected mass center under four-foot contact.
+It cannot establish successful support after removing a contact.
+In the original trial with steering limited to 2.25 degrees, the 24~s headless trial moved
+the signed margin from $-1.78$~mm at 12~s to $+4.10$~mm at 24~s.
+Hold began at 14.8~s. Final rearward displacement was 7.11~mm and
+the largest final horizontal foot displacement was 1.24~mm.
+The longer GUI log recorded a transition to abort at 27.1~s.
+
+\paragraph{Reference-distance transfer.}
+For the front-right swing, the original calibration model's mean body-disc position
+$b$ changes by $(-13.62,21.01)$~mm in the horizontal plane between 11
+and 12~s. The controller evaluates $d_*=\|b_{xy}(12)-b_{xy}(11)\|_2$
+from the reference poses at startup. It compares this 25.04~mm target
+with the planar travel of the mass-weighted COG since stable stance.
+Rearward steering tracks the magnitude only. The reference body center
+and simulated whole-robot COG are distinct quantities.
+The revised hold test also requires travel error below 1~mm throughout
+the 30 samples. Error above 1.5~mm resumes correction.
+For steering magnitude $\alpha$ in degrees, the front-left bend command
+receives an empirical offset $\min(16,4\max(0,\alpha-2))$ degrees to
+reduce inward motion. The shift-only experiment allows up to 20~mm of
+horizontal displacement per distal disc center while limiting movement
+of their four-point centroid to 5~mm. The original 8~mm individual limit
+stopped the transfer at 17.63~s. Load and height guards remain active.
+These bounds allow opposing foot motions. Disc-center trajectories alone
+cannot distinguish sliding from rolling.
+
+In a preliminary 30~s equal-steering trial, hold began at 19.50~s and feedback subsequently
+resumed correction twice. At 30~s the COG displacement was
+$(-24.96,2.99)$~mm, giving 25.14~mm of travel and a signed margin
+of 19.19~mm. The maximum individual foot displacement at that instant
+was 16.91~mm. This measures travel in the world frame under four contacts.
+An extended run triggered the individual displacement guard at 38.4~s.
+
+The revised controller scales the common steering command by 1.25 at
+the front and 0.75 at the rear. It trims steering during hold when
+travel error exceeds 0.25~mm. In a 45~s headless test the controller
+entered hold at 19.07~s and remained there through the final sample.
+Planar COG motion of $(-24.68,5.48)$~mm gave 25.28~mm of travel,
+with 19.02~mm clearance. The foot centroid moved 4.00~mm and the
+front-right tip moved 19.56~mm, only 0.44~mm below the guard.
+Longer-term stability remains unverified.
+
+\paragraph{Single front-right step.}
+The separate \path{SOFT_ONE_STEP=1} trial uses the same four-foot
+transfer. Once the projected mass center is inside the front-left,
+rear-left and rear-right triangle, the controller changes the
+front-right bend profile and commands internal torque pairs. For disc
+center $p_i$ and tip $p_{11}$, the commanded moment is
+$\tau_i=(p_{11}-p_i)\times F_v$. Adjacent discs receive opposite
+moments. This is a virtual force mapped to torques with the moment arm,
+and no external force is applied at the tip. The parameters are
+simulation tuning values. A tip center can rise as the disc rolls,
+so swing requires both a rise above 8~mm and filtered contact load
+below 0.1~N. The kinematic reference supplies a 32~mm forward target.
+The virtual vertical command ramps to a ceiling of 30~N. Horizontal
+position errors use gains of 400 and 800~N/m along $x$ and $y$, with
+respective force limits of 12 and 30~N. Swing lasts 2~s and lowering
+takes 4~s. The controller requires six consecutive front-right filtered
+load samples above 0.4~N and forward displacement above 5~mm relative
+to both the pre-lift and swing-start positions before rebalancing.
+
+\paragraph{Post-step equilibrium.}
+After reloading, the four measured tip centers define the support
+polygon. Steering eases toward neutral over 6~s. Let $d_c$ denote the
+minimum edge clearance at the mean of these four points. Both the
+current projection and the 0.15~s constant-velocity prediction must
+have clearance above $\max(40~\mathrm{mm},0.70d_c)$. Each foot must
+carry between 15 and 35 percent of the total filtered vertical load.
+Outside this region the controller adjusts steering and differential
+bend toward the footprint center. Once inside, corrections stop.
+One second below 3~mm/s with these conditions met confirms equilibrium.
+The initial COG is retained only as a displacement reference after
+landing. These empirical thresholds are specific to this experiment.
+
+In a 45~s headless run, lift began at 19.07~s, swing at 24.07~s and
+lowering at 26.07~s. The foot advanced 14.95~mm between swing onset
+and confirmed reloading. Rebalancing began at 30.07~s. The controller
+accepted the stance at 37.03~s with 134.26~mm of four-foot clearance.
+The front-left, front-right, rear-left and rear-right load shares were
+19.7, 28.8, 29.9 and 21.6 percent. At 45~s the COG offset from the
+pre-transfer position was $(-6.8,10.6,8.5)$~mm. The front-right disc
+center ended 24.7~mm forward and 25.3~mm inward from its pre-lift
+position. Lateral drift remains substantial. This single trial does
+not establish repeatable walking or exact trajectory tracking.
+
+The shift-only display connects the measured three-dimensional distal disc
+centers after physics updates at 60~Hz. The initial and current mass-center
+markers remain at 0.23~m for visibility. The standard angled perspective
+camera introduces parallax, so the numeric margin indicates containment.
+The 30~Hz stability computation
+continues to use the horizontal projection. The guide has no collision or mass.
+Peak displacement is the maximum planar distance from the transfer start.
+It can remain nonzero after recovery.
+
+\subsection{Independent free-base torque model, December 23, 2026}
+The standalone \path{torque_quadruped_working.py} experiment constructs
+a new PhysX articulation from primitives. A 0.64~kg rigid trunk carries
+four chains of twelve 12~g discs at 25~mm pitch. Each chain has one
+axial steering joint and eleven bending hinges. Gravity and frictional
+ground contact act on the floating assembly. Contact geometry uses
+spheres for the trunk and intermediate links. Self-collision is disabled.
+The original 15~mm radius spherical end pads were used for the
+three-cycle baseline below. These parameters describe a simulation surrogate.
+
+Inspired by the sequential support strategy of Godage et al.~\cite{godage2012},
+the planner in \path{torque_gait_working.py} selects rear left, front
+left, rear right and front right. The baseline three-second interval allowed
+0.85~s for transfer, 1.30~s for swing and 0.85~s for redistribution.
+The nominal stride is 32~mm and nominal lift is 18~mm. The planned
+trunk projection moves 11.5 percent of the vector from the selected
+foot toward the stance mean, measured from that mean. The trunk
+trajectory is used only to compute leg targets.
+
+For this implementation, hinge angles in the bending plane are
+parameterized by $q_i=a+b\exp(-i/1.2)$ for $i=0,\ldots,10$.
+Five Newton iterations fit the projected endpoint using cumulative
+angles and half-pitch end segments. This allows varying curvature.
+After mirroring the leg coordinates, the controller applies
+$\tau_i=\operatorname{clip}(80(q_i^*-q_i),-1.5,1.5)$ in N\,m
+with angles in radians. Each hinge has damping of
+0.8~N\,m\,s/rad and zero position-drive stiffness. The four
+$\theta$ drives receive angular position targets. The joint armature
+is 0.002~kg\,m$^2$. Effort feedback runs at 480~Hz and planning at
+120~Hz. The timing and gains are experimental design choices.
+An initial trial with large feedforward efforts opposing stiff springs
+became unstable. The revised design limits the applied effort directly.
+
+\paragraph{Three-cycle trial.}
+The headless run in \path{torque_walk_trial_working.csv} sampled the
+trunk and four pads every 0.25~s. At 5, 17, 29 and 41~s, trunk $x$
+was 0.0, 30.7, 63.0 and 95.3~mm. Net lateral displacement was
+3.2~mm during these three cycles. All twelve mid-swing samples showed
+zero vertical load on the selected foot and 9.4--12.6~mm pad clearance.
+Peak absolute commanded hinge torque was 0.895~N\,m. This verifies
+forward motion in one level-ground simulation. The gait clock does
+not adapt to terrain or external disturbances. The simulated chain
+does not constitute a calibrated pneumatic material model.
+
+The controller freezes the gait clock during a timeline pause. After
+Stop followed by Play it resets the physics views and starts a new
+rise from the floor. A headless timeline test resumed at 6.50~s,
+restarted after Stop at 7.00~s, then resumed at 6.75~s in the second
+run and completed 8.00~s upright.
+
+\paragraph{Hemispherical foot trial.}
+Each distal disc now carries a closed 15~mm radius hemisphere with
+its equator at the disc center. The curved half faces the ground in
+stance. The mesh convex hull replaces the full sphere for contact.
+Link mass and assigned inertia were held constant to isolate geometry.
+In a separate headless trial from 5 to 17~s the trunk advanced
+30.3~mm. Each swing foot registered zero vertical load at mid-swing,
+while the three support feet remained loaded at those samples.
+
+\paragraph{Continuous gait with hemispherical feet.}
+The revised planner uses the horizontal sinusoidal path and full
+three-second swing from the continuous kinematic preview. A quintic
+blend over the first 1.5~s connects standing to walking. The nominal
+stance depth is reduced by 12~mm throughout steady walking to allow
+lateral reach without repeatedly lowering and raising the trunk.
+The foot path has zero endpoint velocity and acceleration, while
+the body reference continues moving across each change of swing leg.
+The joint torque loop and steering drives remain active. Smooth
+reference commands do not imply continuous ground reaction forces.
+
+In \path{continuous_walk_trial_working.csv}, trunk displacement between
+5 and 41~s was 95.8~mm forward and 1.5~mm laterally. All twelve
+mid-swing samples showed zero vertical load on the selected foot.
+Comparing the same 8--17~s interval in the segmented and continuous
+hemispherical-pad runs, the sampled trunk height range fell from
+16.8 to 1.7~mm. The 0.25~s sampling interval can miss faster vibration.
+
+\paragraph{One-second step trial.}
+The current planner uses a 1~s step period and blends into walking
+over half a step. The 32~mm stride and five-second standing sequence
+are unchanged. In \path{fast_walk_trial_working.csv}, the trunk advanced
+94.9~mm in 12 simulated seconds after standing, averaging 7.91~mm/s
+compared with 2.66~mm/s for the three-second baseline. Net lateral
+drift was 3.0~mm. All twelve mid-swing samples showed zero vertical
+load on the selected foot. Peak commanded torque was 1.047~N\,m
+per hinge. These speeds use simulation time, independent of rendering.
+
+\section{Known limitations and rejected approaches}
+\begin{enumerate}
+\item Equation~\eqref{eq:drive} produces a substantial full-orientation error
+at the recorded large diagonal bend. Exact all-direction constant-curvature
+tracking is not established, despite successful single-axis tracking.
+\item An attempted runtime rotation of both D6 reference frames invalidated
+physics handles in the test and was removed. That strategy is not active.
+\item Several earlier corrections and disc-count changes were explicitly
+rolled back. Their intended benefits must not be treated as retained results.
+\item Equal final orientation increments do not prove continuous fixed-length
+curvature, and local slew limits may produce nonuniform transition shapes.
+\item Gravity-compensated holding does not establish loaded or unassisted
+holding performance. Contact, disturbance, and mass uncertainty need testing.
+\item Strain estimation and reconstruction share an idealized equation;
+neither has been validated against real gauges or an independent material model.
+\item ROS graph-based conversion depends on publisher identity and discovery.
+Stale/duplicate controllers and nonstandard remappings remain operational risks.
+\item Two sensor rings cannot uniquely recover arbitrary distributed curvature,
+torsion, axial stretch, or full shape without additional assumptions.
+\item The current direct-topology torque-admittance law has been verified only
+for unloaded, single-axis simulation. The active rescaled interface spans 0.1
+to 1.0~N\,m through a maximum of 180\degrees{}. It is not raw torque
+control, a material constitutive model, or a hardware calibration; negative
+commands, payloads, disturbances, and arbitrary bending directions require
+separate validation. The two-physical-limb backup was not part of these tests.
+The quadruped has passed bounded standing bend tracking and a 20-second
+COG-gated quasi-static crawl integration. Dynamic gait stability, broad
+terrain/contact robustness, repeatability, and hardware locomotion remain
+unvalidated.
+\item The circular-path optimizer minimizes squared torque commands under the
+implemented kinematic map. It does not include rate-dependent damping loss,
+motor efficiency, electrical power, hysteresis, or material viscoelasticity.
+Consequently, ``minimum energy'' currently means the minimum of the stated
+simulation proxy, and must not be presented as a hardware energy optimum.
+\end{enumerate}
+
+\section{Reproducible operation and asset handling}
+\subsection{Environment}
+The working environment uses Ubuntu 22.04, ROS~2 Humble, Isaac Sim~4.5.0,
+an NVIDIA GPU/driver, colcon, RViz2, robot-state publisher, TF2, and Python
+Matplotlib/Tk. One successful diagnostic environment reported an RTX~3080 and
+driver 580.178.04; this is a test environment, not a universal prerequisite.
+For each recorded experiment retain exact versions, USD hashes, timestep,
+solver settings, drive values, and whether gravity compensation was enabled.
+
+Paths below are portable examples. Replace the ROS setup path for a
+source-built installation and set the actual Isaac installation location.
+Run from the extracted repository root named \texttt{soft\_world}.
+\begin{lstlisting}
+cd /path/to/soft_world
+source /opt/ros/humble/setup.bash
+export ISAAC_SIM_PATH=/path/to/isaacsim
+colcon build --packages-select soft_world
+source install/setup.bash
+ros2 launch soft_world soft_world_working.launch.py
+\end{lstlisting}
+In a separate terminal, source the same ROS and workspace setup, then run
+\begin{lstlisting}
+cd /path/to/soft_world
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+python3 scripts/control_soft_limb_working.py --ros-args \
+  -p phi_position:=180.0 -p theta_position:=0.0
+ros2 topic echo /soft_limb/measured_tip/phi --once
+\end{lstlisting}
+The echo is run in another terminal while the controller is active. Default
+working position parameters are phi=90\degrees{} and theta=0\degrees{};
+explicit experimental parameters are preferable.
+
+The repository-root note \path{Run Commands} was synchronized on
+October~27, 2026 with the active executable interfaces. It separates terminal
+blocks for the single module, the three-module manual controller, automatic
+18-channel voltage plotting, the minimum-energy circular path, and the
+12-disc hybrid quadruped, including separate manual-standing and COG-aware
+crawl controllers. The quadruped instructions explicitly use zero
+neutral theta, a net 180\degrees{} left-leg axial rotation, and a net
+360\degrees{} right-leg rotation after the additional 180\degrees{} turn. The
+note records positive torque on all four legs for the downward-bending standing
+posture. It further
+distinguishes the circular-path launch from the manual three-module controller
+to prevent two nodes from publishing competing commands.
+
+To verify independently from the graphical launch, stop other controllers,
+source the environment, and run
+\begin{lstlisting}
+python3 scripts/test_position_topology_working.py
+"$ISAAC_SIM_PATH/python.sh" scripts/verify_bend_working.py \
+  --phi 180 --theta 0
+"$ISAAC_SIM_PATH/python.sh" scripts/verify_bend_working.py \
+  --phi 180 --theta 0 --legacy-controller
+\end{lstlisting}
+Retain stdout/stderr and the explicit verification status. Run simulations
+sequentially to avoid resource contention. These commands require functioning
+GPU access and permission to write runtime ROS/Isaac logs.
+
+\subsection{RViz and safe operation}
+Use fixed frame \texttt{map}, add RobotModel, choose description source Topic,
+and set description topic \texttt{/robot\_description}. The working launch
+publishes the map-to-base transform. Its RViz/plotter processes remove selected
+Snap-injected GTK/GIO paths to avoid the observed host-library ABI conflict;
+this workaround is environment-specific.
+
+Start only one controller after the simulation loads. Stop the controller
+before stopping the launch. A forced VS Code exit may leave controllers alive;
+inspect nodes and process identity before terminating a confirmed stale
+process. Restart the simulator after loader changes; a running Python process
+does not automatically reload an edited installed script.
+
+\subsection{USD generation, portability, and version control}
+The active launch loads \path{usd/soft_limb_hanging_6_disc_working.usd} directly.
+It does not prune a twelve-disc scene at runtime. A matching six-disc position
+asset is retained separately from older twelve-disc assets.
+Native generators are invoked by
+\path{scripts/create_six_disc_assets_working.py}; they require Isaac's
+initialized schema/runtime environment. The authored geometry updater preserves
+existing native metadata rather than rebuilding a flattened asset without
+that environment. Asset references must be inspected when distributing to
+another machine; portable Python paths do not alone establish portable USD
+references.
+
+For ZIP sharing, retain source, launch files, package metadata, USD assets,
+README, and this research documentation; omit generated \texttt{build/},
+\texttt{install/}, \texttt{log/}, and caches. Rebuild at the recipient's location.
+\texttt{.gitignore} only governs untracked files in Git; it does not delete
+files, untrack committed assets, or filter a manually created ZIP. Preserve
+the working-file policy and avoid replacing historical backups.
+
+\section{Recommended next research experiments}
+These are proposed tests, not completed results.
+\begin{enumerate}
+\item Run repeated position trials across phi, theta, and both bend signs.
+Report quaternion error, signed interval angles where definable, final phi
+range, overshoot, settling time, and run-to-run variation.
+\item Compare measured disc centers and orientations with a fitted circle
+and the continuous fixed-length reference. Report radial-line intersection
+residuals and distinguish hinge geometry from true continuous-arc geometry.
+\item Sweep damping, drive gains, solver iterations, timestep, gravity
+compensation, and applied load separately. Control these variables rather
+than attributing all angle errors to stiffness.
+\item Test localized manual perturbations and known nonuniform curvature.
+Compare sensor-driven reconstruction against independent pose ground truth,
+especially outside the sensor rings.
+\item Validate virtual strain against a separate deformable model or hardware
+gauges, including sensor radius, sign, axial extension, finite-strain behavior,
+gauge factor, noise, calibration, and temperature sensitivity as appropriate.
+\item Select the physical limb material and maximum curvature before purchasing
+foil gauges. A 350~ohm linear foil gauge and a six-channel quarter-bridge DAQ
+are a candidate architecture, but the simulated 25--50\% high-bend surface
+strain is outside ordinary foil-gauge assumptions.
+\item Introduce synchronized simulation timestamps, durable datasets, and
+experiment manifests. Preserve raw data and analysis code, not only screenshots
+or rolling plot displays.
+\item Validate hybrid effort equilibrium and torque distribution separately;
+only then consider hardware transfer or quadruped integration.
+\end{enumerate}
+Potential research questions include whether six-disc reconstruction error
+remains acceptable relative to a twelve-disc reference, how sparse gauge rings
+limit shape observability, and whether geometry-aware actuation can reduce the
+large-angle diagonal error without sacrificing stable compliant motion.
+
+\section{Conclusion}
+The working platform supports a six-disc hanging leader, separate position
+and calibrated torque-admittance interfaces, six pose-derived strain channels,
+live graphs, and sensor-driven RViz reconstruction. It now also includes the
+\texttt{soft\_3\_working} serial hanging robot with three independently
+directed torque-admittance modules and 18 pose-derived gauges. The confirmed eleven-versus-five
+normalization failure was corrected in the loader and reproduced in a
+successful legacy-controller regression. The latest reported 180.0001\degrees{}
+position result and 179.9999\degrees{} active torque-admittance endpoint are
+specific software verification results; the earlier 270.0000\degrees{} result
+is retained only as a pre-cap development record. Physical
+strain validity, exact inextensible constant-curvature geometry, arbitrary
+bending-direction accuracy, and hardware applicability remain open research
+tasks rather than established conclusions.
+
+\subsection{Research progress presentation}
+An editable progress presentation was created to communicate the work completed
+after the successful single-module position-control milestone. It includes
+fresh captures of the current Isaac Sim environment, live six-channel strain
+and bridge-voltage graphs collected while stepping the torque command through
+0, 0.5, and 1.0~N\,m, quantitative constant-curvature and 180\degrees{}-cap
+figures, the ROS/RViz data path, the three-module snake architecture and its
+18-channel sensing/validation results, limitations, and proposed next experiments.
+The source presentation, PowerPoint export, PDF export, and captured assets are
+stored under \texttt{research\_documentation}; plotted sensor values are
+explicitly labeled as simulated and pose-derived rather than hardware-validated.
+
+\begin{thebibliography}{9}
+\bibitem{webster2010}
+R.~J. Webster III and B.~A. Jones,
+``Design and kinematic modeling of constant curvature continuum robots:
+A review,'' \emph{The International Journal of Robotics Research},
+vol.~29, no.~13, pp.~1661--1683, 2010.
+\href{https://doi.org/10.1177/0278364910368147}{doi:10.1177/0278364910368147}.
+\bibitem{rucker2011}
+D.~C. Rucker and R.~J. Webster III,
+``Statics and dynamics of continuum robots with general tendon routing and
+external loading,'' \emph{IEEE Transactions on Robotics}, vol.~27, no.~6,
+pp.~1033--1044, 2011.
+\href{https://doi.org/10.1109/TRO.2011.2160469}{doi:10.1109/TRO.2011.2160469}.
+\bibitem{kraft1988}
+D.~Kraft, \emph{A Software Package for Sequential Quadratic Programming},
+Technical Report DFVLR-FB 88-28, Deutsche Forschungs- und Versuchsanstalt
+f\"ur Luft- und Raumfahrt, 1988.
+\href{https://degenerateconic.com/uploads/2018/03/DFVLR_FB_88_28.pdf}
+{Report DFVLR-FB 88-28}.
+\bibitem{mcghee1968}
+R.~B. McGhee and A.~A. Frank,
+``On the stability properties of quadruped creeping gaits,''
+\emph{Mathematical Biosciences}, vol.~3, nos.~3--4, pp.~331--351, 1968.
+\href{https://doi.org/10.1016/0025-5564(68)90090-4}
+{doi:10.1016/0025-5564(68)90090-4}.
+\bibitem{godage2012}
+I.~S. Godage, T.~Nanayakkara, and D.~G. Caldwell,
+``Locomotion with continuum limbs,'' in \emph{2012 IEEE/RSJ International
+Conference on Intelligent Robots and Systems (IROS)}, 2012.
+\href{https://doi.org/10.1109/IROS.2012.6385810}
+{doi:10.1109/IROS.2012.6385810}.
+\bibitem{implementation}
+SoftWorld working repository: README, working Python implementation, and
+six-disc USD assets. Inspected September~15, 2026; working snapshot extends
+the base revision recorded in Section~2.
+\bibitem{records}
+SoftWorld development conversation and headless/ROS verification output,
+September~15, 2026. Numerical excerpts retained in this document and
+\path{validation_record_working.txt}; not an independently published dataset.
+\end{thebibliography}
+
+\appendix
+\section{Active file map}
+\begin{longtable}{p{0.53\linewidth}p{0.40\linewidth}}
+\toprule
+Repository-relative file & Role\\\midrule
+\endhead
+\path{launch/soft_world_working.launch.py} & Simulator, RViz, TF, description,
+and plots.\\
+\path{launch/soft_3_working.launch.py} & Three-module hanging
+snake launch.\\
+\path{launch/soft_3_circle_working.launch.py} & Three-module simulator and
+minimum-energy horizontal-circle controller launch.\\
+\path{launch/soft_quadraped_working.launch.py} & Working 12-disc quadruped
+simulator launch.\\
+\path{scripts/soft_quadraped_grounded_working.py} & Quadruped physics, hybrid
+drive feedback, mass-weighted COG, and foot-state publication.\\
+\path{scripts/control_quadraped_working.py} & Manual hybrid standing and limb
+command publisher.\\
+\path{scripts/control_quadraped_walk_working.py} & COG-gated quasi-static crawl,
+adaptive support selection, and gait diagnostics.\\
+\path{scripts/load_soft_3_working.py} & Three-module physics,
+control consumption, measurements, and 18-gauge publication.\\
+\path{scripts/control_soft_3_working.py} & Three independent
+phi-torque and theta command pairs.\\
+\path{scripts/minimum_energy_circle_working.py} & Constant-curvature forward
+model and constrained minimum-command-energy posture solver.\\
+\path{scripts/control_soft_3_circle_working.py} & Horizontal circular-tip
+trajectory and ROS command publication.\\
+\path{scripts/test_minimum_energy_circle_working.py} & Offline solver,
+rotational-symmetry, and flat-circle regressions.\\
+\path{scripts/verify_soft_3_circle_working.py} & Isaac Sim full-revolution
+radius, height, error, and torque regression.\\
+\path{scripts/plot_soft_3_working.py} & Eighteen strain or bridge
+voltage graphs.\\
+\path{scripts/verify_soft_3_working.py} & Bounded three-module
+headless regression.\\
+\path{scripts/soft_3_working.py} & Generator for the serial
+hanging USD.\\
+\path{usd/soft_3_working.usd} & Active three-module hanging asset.\\
+\path{scripts/load_soft_limb_working.py} & Physics configuration, command
+consumption, sensing, torque application, and reconstruction.\\
+\path{scripts/control_soft_limb_working.py} & Five-interval position command.\\
+\path{scripts/control_soft_limb_hybrid_working.py} & Calibrated torque-admittance
+and direction command.\\
+\path{soft_world/limb_configuration_working.py} & Shared six-disc topology,
+tip index, bend normalization, and stage validation.\\
+\path{scripts/limb_configuration_working.py} & Import bridge that avoids the
+legacy \texttt{scripts/soft\_world.py} package-name collision.\\
+\path{scripts/position_topology_adapter_working.py} & Identified legacy position
+conversion.\\
+\path{scripts/test_position_topology_working.py} & Six offline adapter regressions.\\
+\path{scripts/verify_bend_working.py} & ROS-to-physics headless verification.\\
+\path{scripts/plot_strain_gauges_working.py} & Six live plots.\\
+\path{scripts/bridge_model_working.py} & Reproducible ideal 350~ohm
+quarter-bridge voltage and validity model.\\
+\path{scripts/test_bridge_model_working.py} & Four offline bridge-model checks.\\
+\path{soft_world/robot_description_working.py} & Six-disc, fifteen-joint RViz URDF.\\
+\path{scripts/soft_limb_hang_working.py} & Hanging USD generator.\\
+\path{scripts/soft_limb_working.py} & Position asset generator.\\
+\path{scripts/create_six_disc_assets_working.py} & Native generator wrapper.\\
+\path{scripts/update_six_disc_geometry_working.py} & Native authored geometry
+update.\\
+\path{usd/soft_limb_hanging_6_disc_working.usd} & Active hanging asset.\\
+\path{usd/soft_limb_position_control_6_disc_working.usd} & Position asset.\\
+\path{scripts/load_soft_limb_in_simulation_working.py} & Older two-limb backup.\\
+\path{launch/soft_world_in_simulation_working.launch.py} & Backup launch.\\
+\bottomrule
+\end{longtable}
+
+\section{Retained numerical excerpts}\label{app:results}
+Working-controller test:
+\begin{lstlisting}
+VERIFY controller: base=36.0 deg,
+split joints=[18.0, 18.0, 18.0, 18.0] deg;
+tip=/World/SoftLimb/Disk_05
+tip_orientation_error=0.0004 deg
+last_second_phi_range=179.9996..179.9996 deg
+intervals=[35.999966601826934, 35.99982317874544,
+35.999893167570946, 35.999921731340976, 35.999989327436786]
+VERIFY RESULT: PASS
+\end{lstlisting}
+Original twelve-disc controller with the working loader's adapter:
+\begin{lstlisting}
+Detected legacy 12-disc position controller:
+rescaling bend targets by 11/5.
+180 degrees now refers to the sixth/final disc Disk_05.
+VERIFY controller: base=36.0 deg,
+split joints=[18.0, 18.0, 18.0, 18.0] deg;
+tip=/World/SoftLimb/Disk_05
+tip_orientation_error=0.0004 deg
+last_second_phi_range=179.9996..179.9996 deg
+VERIFY RESULT: PASS
+\end{lstlisting}
+Separate ROS command verification:
+\begin{lstlisting}
+PASS actual ROS legacy controller:
+base=36.000000, total=180.000000
+\end{lstlisting}
+The A and B arrays were both checked in the harness; the printed split array
+above displays A only. Rounded equality of output fields is not a substitute
+for a time-series dataset or uncertainty analysis.
+
+\section{Suggested experiment-record template}
+\begin{lstlisting}
+Experiment ID / researcher / date:
+Research question and hypothesis:
+Git revision and uncommitted changes:
+USD asset names, SHA-256 hashes, reference portability:
+OS / ROS / Isaac / Python / GPU / driver versions:
+Disc count, pitch, radius, masses:
+Drive mode, stiffness, damping, body damping:
+Timestep, solver iterations, gravity compensation:
+Controller identity and parameters:
+Loads, contact conditions, manual disturbances:
+Simulation duration and timestamp convention:
+Raw logs / rosbag / analysis script locations:
+Metrics, tolerances, repeated-trial count:
+Results, uncertainty, limitations, and disposition:
+\end{lstlisting}
+Record any generative-AI assistance in accordance with the researcher's
+program and publication requirements. The researcher should review derivations,
+citations, source changes, and claimed evidence before academic submission.
+
+\end{document}
