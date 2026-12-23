@@ -1159,11 +1159,19 @@ The sampled views of \path{quadraped_standup_walk.avi} show a flat start
 and an arched stance. The support triangles in \path{walking_v6.mp4}
 illustrate the discontinuous gait in Figs.~6 and 8 of Godage et al.\cite{godage2012}.
 The optional \path{reference_walk_working.py} preview prescribes three
-stationary tips during swing. Each three-second step allocates one second
-to weight transfer, 1.5 seconds to swing and half a second to recentering.
+stationary tips during swing. Each swing now spans the full three-second
+step. For normalized step time $u\in[0,1]$, forward progress follows
+$10u^3-15u^4+6u^5$ and lift follows $18[4u(1-u)]^3$~mm. Both have
+zero endpoint velocity and acceleration. After a 1.5~s startup blend,
+the horizontal body path in millimeters at walking time $s$ is
+\[
+ (x,y)=(32s/12+8\sin(\pi s/3),-26\sin(\pi s/6)).
+\]
+This design overlaps weight transfer with swing across leg handoffs.
 The selected rear-left, front-left, rear-right, front-right sequence,
-32~mm stride and 18~mm lift are design choices. The body center moves
-36 percent toward the stance centroid before swing. Each circular arc
+32~mm stride and 18~mm lift are design choices. The physics controller
+retains the original segmented timing in \path{calibration_pose} for
+its transfer-distance calculation. Each circular arc
 interpolates its root and tip with variable length. Prescribed transforms
 bypass contact dynamics and do not establish mass-weighted balance,
 feasible actuator commands or the inverse dynamics of Eq.~14 in the paper.
@@ -1278,18 +1286,97 @@ speed below 5~mm/s and each filtered distal load above 0.4~N.
 The measured front-left, rear-left and rear-right centers define the
 candidate support triangle. The front-right foot remains loaded.
 The signed margin uses Eq.~\eqref{eq:quadruped_support_margin}.
-Mirrored steering adjusts at up to 1.2 degrees per second.
-Thirty consecutive control samples above 3.5~mm clearance and below
+The common steering command adjusts at up to 1.2 degrees per second.
+In the original controller, thirty consecutive control samples above 3.5~mm clearance and below
 5~mm/s planar speed trigger a hold. Clearance below 3~mm resumes
 correction. Foot drift above 8~mm, a filtered load below 0.2~N or a
 15~mm COG height loss requests a gradual return to neutral steering.
 This experiment tests the projected mass center under four-foot contact.
 It cannot establish successful support after removing a contact.
-With steering limited to 2.25 degrees, the 24~s headless trial moved
+In the original trial with steering limited to 2.25 degrees, the 24~s headless trial moved
 the signed margin from $-1.78$~mm at 12~s to $+4.10$~mm at 24~s.
 Hold began at 14.8~s. Final rearward displacement was 7.11~mm and
 the largest final horizontal foot displacement was 1.24~mm.
 The longer GUI log recorded a transition to abort at 27.1~s.
+
+\paragraph{Reference-distance transfer.}
+For the front-right swing, the original calibration model's mean body-disc position
+$b$ changes by $(-13.62,21.01)$~mm in the horizontal plane between 11
+and 12~s. The controller evaluates $d_*=\|b_{xy}(12)-b_{xy}(11)\|_2$
+from the reference poses at startup. It compares this 25.04~mm target
+with the planar travel of the mass-weighted COG since stable stance.
+Rearward steering tracks the magnitude only. The reference body center
+and simulated whole-robot COG are distinct quantities.
+The revised hold test also requires travel error below 1~mm throughout
+the 30 samples. Error above 1.5~mm resumes correction.
+For steering magnitude $\alpha$ in degrees, the front-left bend command
+receives an empirical offset $\min(16,4\max(0,\alpha-2))$ degrees to
+reduce inward motion. The shift-only experiment allows up to 20~mm of
+horizontal displacement per distal disc center while limiting movement
+of their four-point centroid to 5~mm. The original 8~mm individual limit
+stopped the transfer at 17.63~s. Load and height guards remain active.
+These bounds allow opposing foot motions. Disc-center trajectories alone
+cannot distinguish sliding from rolling.
+
+In a preliminary 30~s equal-steering trial, hold began at 19.50~s and feedback subsequently
+resumed correction twice. At 30~s the COG displacement was
+$(-24.96,2.99)$~mm, giving 25.14~mm of travel and a signed margin
+of 19.19~mm. The maximum individual foot displacement at that instant
+was 16.91~mm. This measures travel in the world frame under four contacts.
+An extended run triggered the individual displacement guard at 38.4~s.
+
+The revised controller scales the common steering command by 1.25 at
+the front and 0.75 at the rear. It trims steering during hold when
+travel error exceeds 0.25~mm. In a 45~s headless test the controller
+entered hold at 19.07~s and remained there through the final sample.
+Planar COG motion of $(-24.68,5.48)$~mm gave 25.28~mm of travel,
+with 19.02~mm clearance. The foot centroid moved 4.00~mm and the
+front-right tip moved 19.56~mm, only 0.44~mm below the guard.
+Longer-term stability remains unverified.
+
+\paragraph{Single front-right step.}
+The separate \path{SOFT_ONE_STEP=1} trial uses the same four-foot
+transfer. Once the projected mass center is inside the front-left,
+rear-left and rear-right triangle, the controller changes the
+front-right bend profile and commands internal torque pairs. For disc
+center $p_i$ and tip $p_{11}$, the commanded moment is
+$\tau_i=(p_{11}-p_i)\times F_v$. Adjacent discs receive opposite
+moments. This is a virtual force mapped to torques with the moment arm,
+and no external force is applied at the tip. The parameters are
+simulation tuning values. A tip center can rise as the disc rolls,
+so swing requires both a rise above 8~mm and filtered contact load
+below 0.1~N. The kinematic reference supplies a 32~mm forward target.
+The virtual vertical command ramps to a ceiling of 30~N. Horizontal
+position errors use gains of 400 and 800~N/m along $x$ and $y$, with
+respective force limits of 12 and 30~N. Swing lasts 2~s and lowering
+takes 4~s. The controller requires six consecutive front-right filtered
+load samples above 0.4~N and forward displacement above 5~mm relative
+to both the pre-lift and swing-start positions before rebalancing.
+
+\paragraph{Post-step equilibrium.}
+After reloading, the four measured tip centers define the support
+polygon. Steering eases toward neutral over 6~s. Let $d_c$ denote the
+minimum edge clearance at the mean of these four points. Both the
+current projection and the 0.15~s constant-velocity prediction must
+have clearance above $\max(40~\mathrm{mm},0.70d_c)$. Each foot must
+carry between 15 and 35 percent of the total filtered vertical load.
+Outside this region the controller adjusts steering and differential
+bend toward the footprint center. Once inside, corrections stop.
+One second below 3~mm/s with these conditions met confirms equilibrium.
+The initial COG is retained only as a displacement reference after
+landing. These empirical thresholds are specific to this experiment.
+
+In a 45~s headless run, lift began at 19.07~s, swing at 24.07~s and
+lowering at 26.07~s. The foot advanced 14.95~mm between swing onset
+and confirmed reloading. Rebalancing began at 30.07~s. The controller
+accepted the stance at 37.03~s with 134.26~mm of four-foot clearance.
+The front-left, front-right, rear-left and rear-right load shares were
+19.7, 28.8, 29.9 and 21.6 percent. At 45~s the COG offset from the
+pre-transfer position was $(-6.8,10.6,8.5)$~mm. The front-right disc
+center ended 24.7~mm forward and 25.3~mm inward from its pre-lift
+position. Lateral drift remains substantial. This single trial does
+not establish repeatable walking or exact trajectory tracking.
+
 The shift-only display connects the measured three-dimensional distal disc
 centers after physics updates at 60~Hz. The initial and current mass-center
 markers remain at 0.23~m for visibility. The standard angled perspective

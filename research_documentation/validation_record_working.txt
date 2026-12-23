@@ -1027,3 +1027,34 @@ abort at 27.1 s did not reproduce. Panel appearance unverified.
 
 Dynamic triangle trial, 1441 headless updates. Stand-up reached 3 s with
 60 Hz post-step tip reads and USD curve updates. GUI appearance unverified.
+
+December 23. SOFT_SHIFT_ONLY=1, 14401 headless updates, four loaded feet.
+Reference body-center XY travel 25.037 mm before front-right swing.
+8 mm individual guard stopped a preliminary run at 17.63 s. Revised
+shift-only limits 20 mm per tip and 5 mm for the four-tip centroid.
+First hold 19.5 s, subsequent holds 24.37 and 29.03 s after corrections.
+At 30 s, COG delta (-24.96, 2.99, 4.51) mm, planar distance 25.14 mm,
+margin +19.19 mm and largest tip displacement 16.91 mm. No lift tested.
+Extended equal-steering run aborted at 38.4 s on individual foot drift.
+
+December 23. Final front/rear steering factors 1.25/0.75, 21601 updates.
+Transfer 12 s, uninterrupted hold from 19.067 s through 45 s. Final COG
+delta (-24.68, 5.48, 4.35) mm, planar travel 25.28 mm, margin +19.02 mm.
+Foot centroid drift 4.00 mm. Front-right drift 19.56 mm (20 mm limit).
+Headless only. Four contacts, no swing. Longer holds unverified.
+
+December 23. SOFT_ONE_STEP=1, 21601 headless updates. Lift 19.067 s,
+swing 24.067 s, lower 26.067 s, rebalance 30.067 s, done 37.033 to 45 s.
+FR filtered load 0 N at 26 s. Forward displacement from swing start to
+confirmed reloading 14.95 mm, from lift start to reloading 21.10 mm.
+Final FR displacement from lift start (+24.7,+25.3,+3.9) mm. COG offset
+from transfer start (-6.8,+10.6,+8.5) mm. Four-tip clearance 134.26 mm
+at acceptance, load shares FL/FR/RL/RR 19.7/28.8/29.9/21.6 percent.
+Separate in-memory Isaac Sim test verified closed 3/4/3-tip outlines.
+GUI appearance unverified. No repeat gait or hardware test.
+
+December 23. Continuous kinematic preview, 1561 headless frames at
+60 samples/s through stand and two full cycles. Three unittest checks
+passed for disc position and tangent continuity through second derivatives,
+stationary tips, stride, peak lift and the retained PhysX calibration.
+Interactive frame pacing and perceived smoothness remain unverified.

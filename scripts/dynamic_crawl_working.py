@@ -1,7 +1,7 @@
 """Contact-gated reference tracking with torque-limited PhysX drives."""
 import numpy as np
 from pxr import UsdPhysics
-from reference_walk_working import pose, ORDER, ease
+from reference_walk_working import calibration_pose as pose, ORDER, STEP, ease
 
 HZ = 480
 
@@ -17,6 +17,8 @@ class Crawl:
     def __init__(self, stage, legs, disks, links, stand_only=False, shift_only=False):
         self.stand_only = stand_only or shift_only
         self.shift_only = shift_only
+        self.one_step = False
+        self.lift_force = 0.
         self.distance = transfer_distance() if shift_only else 0.
         self.guide = None
         self.confirm = 0
@@ -66,6 +68,16 @@ class Crawl:
         if frame:
             load = np.array([v.get_net_contact_forces(dt=1/HZ)[-1,2] for v in self.feet])
             self.force += (1-.8**(120/HZ))*(load-self.force)
+            if self.lift_force:
+                view = self.feet[1]
+                p = view.get_world_poses()[0]
+                lateral = np.clip(800*(self.origin[1,1]-p[-1,1]),-30.,30.)
+                forward = np.clip(400*(self.goal_x-p[-1,0]),-12.,12.)
+                tau = np.cross(p[-1]-p[:-1], [forward,lateral,self.lift_force])
+                pairs = np.zeros((12,3),dtype=np.float32)
+                pairs[1:] += tau
+                pairs[:-1] -= tau
+                view.apply_forces_and_torques_at_pos(torques=pairs)
             for view, torque in zip(self.feet,self.moment):
                 if abs(torque)<1e-6:
                     continue
@@ -98,7 +110,8 @@ class Crawl:
             self.jitter.clear()
         leg = 1 if self.shift_only else (2,0,3,1)[self.index%4]
         support = np.arange(4)!=leg
-        tri = feet[support,:2]
+        four_feet = self.one_step and self.phase in ("return","done")
+        tri = feet[[0,1,3,2],:2] if four_feet else feet[support,:2]
         edge = np.roll(tri,-1,axis=0)-tri
         normals = edge[:,::-1]*[-1,1]
         normals /= np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-9)
@@ -144,7 +157,8 @@ class Crawl:
             from soft_quadraped_grounded_working import measured_signed_roll_bend_degrees
             measured = np.array([measured_signed_roll_bend_degrees(v) for v in self.feet])
             error = 90.-measured
-            self.hold += np.where(error>1.,np.minimum(error/30,.6),0.)
+            if not self.one_step or self.phase in ("stand","transfer","hold"):
+                self.hold += np.where(error>1.,np.minimum(error/30,.6),0.)
             self.hold = np.minimum(self.hold,166.)
             bend = self.hold.copy()
         if self.shift_only and t>=12:
@@ -153,16 +167,20 @@ class Crawl:
                 self.initial = cog.copy()
                 self.enter("transfer",t)
             if self.phase in ("transfer","hold"):
-                slip = np.linalg.norm((feet-self.anchors)[:,:2],axis=1).max()
-                if min(self.force)<.2 or slip>.008 or cog[2]<self.initial[2]-.015:
-                    print("TRANSFER abort",t,"slip mm",1000*slip,"loads",self.force,
+                # Opposing tip motions can cancel in the stance centroid.
+                offsets = (feet-self.anchors)[:,:2]
+                slip = np.linalg.norm(offsets,axis=1).max()
+                drift = np.linalg.norm(offsets.mean(axis=0))
+                if min(self.force)<.2 or slip>.020 or drift>.005 or cog[2]<self.initial[2]-.015:
+                    print("TRANSFER abort",t,"slip mm",1000*slip,"centroid mm",1000*drift,"loads",self.force,
                           "height drop mm",1000*(self.initial[2]-cog[2]),flush=True)
                     self.enter("abort",t)
                 else:
                     travel = np.linalg.norm(cog[:2]-self.initial[:2])
                     remaining = self.distance-travel
-                    if self.phase=="transfer":
-                        self.shift = np.clip(self.shift-np.clip(remaining*12,-.04,.04),-10.,0.)
+                    # Taper steering before the target and trim slow creep in hold.
+                    if self.phase=="transfer" or abs(remaining)>.00025:
+                        self.shift = np.clip(self.shift-np.clip(remaining*4,-.04,.04),-8.,0.)
                     stable = abs(remaining)<.001 and margin>.0035 and np.linalg.norm(self.speed)<.005
                     self.confirm = self.confirm+1 if stable else 0
                     if self.phase=="transfer" and self.confirm>=30:
@@ -172,16 +190,92 @@ class Crawl:
                 if frame%HZ==0:
                     print("TRANSFER FL RL RR",t,"margin mm",round(1000*margin,2),
                           "target mm",round(self.distance*1000,2),
+                          "centroid mm",round(1000*drift,2),
                           "feet",((feet-self.anchors)[:,:2]*1000).round(1).flatten(),
                           "delta mm",((cog-self.initial)*1000).round(2),
                           "slip mm",round(slip*1000,2),"theta",round(self.shift,2),flush=True)
             if self.phase=="abort":
                 self.shift -= np.clip(self.shift,-.05,.05)
-            bend[0] -= 4.*max(0.,-self.shift-2.)
+            # Compensate front-left inward drift as steering increases.
+            bend[0] += min(16., 4.*max(0.,-self.shift-2.))
         if self.guide is not None:
             self.guide.draw(self.phase,t,cog,getattr(self,"initial",cog),margin)
         yaw = np.full(4,self.shift)
+        if self.shift_only:
+            # Bias steering toward the front pair to reduce tip drift.
+            yaw *= [1.25, 1.25, 0.75, 0.75]
         self.moment.fill(0)
+        if self.one_step and self.phase=="hold" and margin>.012:
+            self.origin = feet.copy()
+            self.goal_x = feet[1,0]
+            self.steering = self.shift
+            self.touch_samples = 0
+            self.trim = 0.
+            self.settled = 0
+            self.enter("lift",t)
+        if self.one_step and hasattr(self,"origin"):
+            dt = t-self.start
+            if self.phase in ("lift","swing","lower") and (
+                    min(self.force[support])<.2 or min(margin,predicted)<.003
+                    or cog[2]<self.initial[2]-.015 or dt>8):
+                self.enter("failed",t)
+                dt = 0.
+            if self.phase=="lift":
+                u = ease(dt/6)
+                if self.force[1]<.1 and feet[1,2]>self.origin[1,2]+.008:
+                    self.takeoff = feet[1].copy()
+                    self.level = u
+                    self.enter("swing",t)
+            elif self.phase=="swing":
+                u = self.level
+                self.goal_x = self.origin[1,0]+STEP*ease(dt/2)
+                if dt>=2:
+                    self.enter("lower",t)
+            elif self.phase=="lower":
+                u = self.level*(1-ease(dt/4))
+                self.touch_samples = self.touch_samples+1 if self.force[1]>.4 else 0
+                if self.touch_samples==6:
+                    print("SINGLE landing",feet[1]-self.takeoff,feet[1]-self.origin[1],flush=True)
+                if dt>=4 and self.touch_samples>=6 and min(self.force)>.4:
+                    advanced = feet[1,0]>max(self.takeoff[0],self.origin[1,0])+.005
+                    self.enter("return" if advanced else "failed",t)
+            elif self.phase in ("return","done"):
+                u = 0.
+                center = tri.mean(axis=0)
+                clearance = ((center-tri)*normals).sum(1).min()
+                reserve = min(margin,predicted)
+                balanced = (reserve>max(.040,.70*clearance)
+                            and min(self.force)>.15*self.force.sum()
+                            and max(self.force)<.35*self.force.sum())
+                if self.phase=="return":
+                    error = center-cog[:2]
+                    if min(self.force)<.2 or dt>24 or reserve<.01:
+                        self.enter("failed",t)
+                    elif dt<6:
+                        self.shift = self.steering*(1-ease(dt/6))
+                    else:
+                        if not balanced:
+                            self.shift = np.clip(self.shift+np.clip(3*error[0],-.03,.03),-4.,4.)
+                            self.trim = np.clip(self.trim-np.clip(20*error[1],-.25,.25),-30.,30.)
+                        stable = balanced and np.linalg.norm(self.speed)<.003
+                        self.settled = self.settled+1 if stable else 0
+                        if self.settled>=30:
+                            print("SINGLE stable",t,"center mm",center*1000,"margin mm",margin*1000,
+                                  "load fractions",self.force/self.force.sum(),flush=True)
+                            self.enter("done",t)
+                elif not balanced or min(self.force)<.2:
+                    self.enter("failed",t)
+            else:
+                u = max(0.,self.lift_force/30-.01)
+            bend += self.trim*np.array([-1,1,-1,1])
+            if self.phase in ("lower","return","done"):
+                yaw[1] -= 6.
+            self.lift_force = 30*u
+            self.profile[1] = .85*u
+            bend[1] -= 60*u
+            if frame%240==0:
+                print("SINGLE",t,self.phase,self.force.round(2),((feet[1]-self.origin[1])*1000).round(1),
+                      ((cog-self.initial)*1000).round(1),round(margin*1000,1),flush=True)
         if self.phase=="step":
             u = min((t-self.start)/4,.5) if not self.clear else min(.5+max(0,t-self.air-.6)/3,1.)
             name = ORDER[self.index%4]

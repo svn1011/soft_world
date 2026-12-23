@@ -137,6 +137,18 @@ DO NOT RUN control_soft_3_working.py WHILE THE CIRCULAR-PATH LAUNCH IS RUNNING.
 
 //////////////////////////////////////////////////////////////////////////
 
+WORKING - ONE FRONT RIGHT STEP AND REBALANCE - ONE TERMINAL
+
+cd ~/soft_world
+source ~/ros2_humble/install/setup.bash
+SOFT_ONE_STEP=1 ~/isaacsim/python.sh scripts/run_dynamic_crawl_working.py
+
+WAIT FOR STAND AND COG TRANSFER BEFORE THE FRONT RIGHT LEG LIFTS.
+AFTER LANDING WATCH THE FOUR-FOOT OUTLINE AND WAIT FOR DONE.
+NO SECOND CONTROLLER. WATCH PHASE AND SINGLE IN THE TERMINAL.
+
+//////////////////////////////////////////////////////////////////////////
+
 WORKING - STAND AND SHIFT COG ONLY - ONE TERMINAL
 
 cd ~/soft_world
@@ -148,6 +160,7 @@ WATCH TRANSFER FOR MARGIN, COG DISPLACEMENT AND FOOT DRIFT. NO SECOND CONTROLLER
 PERSPECTIVE VIEW - ORANGE START, GREEN LIVE COG, CYAN TRIANGLE.
 MARKERS OVERLAP UNTIL TRANSFER AT ABOUT 12 SIMULATED SECONDS.
 TRAVEL SHOWS MEASURED COG MOTION AGAINST THE 25.04 MM REFERENCE TARGET.
+LOOK FOR HOLD AFTER ONE SECOND WITHIN 1 MM OF TARGET AND STABLE SUPPORT.
 
 //////////////////////////////////////////////////////////////////////////
 
@@ -184,7 +197,7 @@ RECOVERY LATCHES UNTIL RESTART. FULL WALKING CYCLE UNDER TEST.
 
 //////////////////////////////////////////////////////////////////////////
 
-WORKING - VIDEO REFERENCE WALK - ONE TERMINAL - KINEMATIC ONLY
+WORKING - CONTINUOUS REFERENCE WALK - ONE TERMINAL - KINEMATIC ONLY
 
 cd ~/soft_world
 source ~/ros2_humble/install/setup.bash

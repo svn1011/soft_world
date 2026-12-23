@@ -41,7 +41,8 @@ def run():
             reset_xform_properties=False)))
     controller = Crawl(stage, legs, disks, links,
                        stand_only=os.getenv("SOFT_STAND_ONLY") == "1",
-                       shift_only=os.getenv("SOFT_SHIFT_ONLY") == "1")
+                       shift_only=os.getenv("SOFT_SHIFT_ONLY") == "1" or os.getenv("SOFT_ONE_STEP") == "1")
+    controller.one_step = os.getenv("SOFT_ONE_STEP") == "1"
     world.reset()
     world.play()
     if controller.shift_only:
@@ -59,7 +60,10 @@ def run():
             frame += 1
         if frame%(HZ//60) == 0 or not world.is_playing():
             if controller.shift_only:
-                tips = [view.get_world_poses()[0][-1] for view in support_views]
+                views = support_views
+                if controller.phase in ("return","done"):
+                    views = [disks[n] for n in ("front_left","front_right","rear_right","rear_left")]
+                tips = [view.get_world_poses()[0][-1] for view in views]
                 controller.guide.follow_feet(tips)
             if not model.HEADLESS:
                 world.render()

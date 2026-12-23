@@ -1,4 +1,4 @@
-"""Prescribed discontinuous crawl for visual comparison with Godage et al."""
+"""Continuous kinematic crawl with a separate reference for PhysX calibration."""
 import time
 import numpy as np
 
@@ -15,7 +15,8 @@ def ease(u):
     return u*u*(3-2*u)
 
 
-def pose(t, floor=0.015, end=0.003):
+def calibration_pose(t, floor=0.015, end=0.003):
+    """Original timed transfer used by the dynamic controller."""
     # Quarter circle at full stand. Use the limiting straight pose at zero.
     angle = np.pi/2 * ease(t/2)
     reach = LENGTH*np.sinc(angle/np.pi)
@@ -40,6 +41,39 @@ def pose(t, floor=0.015, end=0.003):
     center[2] = rise+z
     support = np.mean([p for n,p in feet.items() if n != ORDER[index]], axis=0)
     center[:2] += .36*(support-center)[:2]*ease(phase)*ease((3-phase)/.5)
+    return disc_paths(center, feet)
+
+
+def smooth(u):
+    """Quintic interpolation with zero endpoint velocity and acceleration."""
+    u = np.clip(u, 0., 1.)
+    return u**3*(10 + u*(6*u-15))
+
+
+def pose(t, floor=0.015, end=0.003):
+    angle = np.pi/2 * smooth(t/2)
+    reach = LENGTH*np.sinc(angle/np.pi)
+    rise = LENGTH*np.sin(angle/2)*np.sinc(angle/(2*np.pi))
+    z = floor + (end-floor)*np.sin(angle)
+    walking = max(0., t-2)
+    cycle, phase = divmod(walking, 12.)
+    feet = {}
+    for i, name in enumerate(ORDER):
+        u = np.clip((phase-3*i)/3, 0., 1.)
+        advance = smooth(u)
+        lift = .018*(4*u*(1-u))**3
+        x = LENGTH/2 if name.startswith("Front") else -LENGTH/2
+        y = reach if name.endswith("Left") else -reach
+        feet[name] = np.array([x+STEP*(cycle+advance), y, z+lift])
+
+    # One continuous weight shift across foot handoffs, including the wrap.
+    center = np.array([STEP*walking/12 + .008*np.sin(np.pi*phase/3),
+                       -.026*np.sin(np.pi*phase/6), 0.]) * smooth(walking/1.5)
+    center[2] = rise+z
+    return disc_paths(center, feet)
+
+
+def disc_paths(center, feet):
     paths = {"Body": (center+(S-.5)*LENGTH*X, np.tile(X,(12,1)))}
     for name, tip in feet.items():
         root = center + (.5 if name.startswith("Front") else -.5)*LENGTH*X
@@ -75,19 +109,27 @@ def replay(stage, app, body, legs, limit):
     radius = disk.GetRadiusAttr().Get()
     end = disk.GetHeightAttr().Get()/2
     print("REFERENCE WALK: prescribed USD poses, physics disabled", flush=True)
-    start = None
+    previous = None
+    t = 0.
     frame = 0
     while app.is_running() and (not limit or frame < limit):
-        t = frame/60 if limit else time.monotonic()-start if start else 0.
+        now = time.monotonic()
+        if limit:
+            t = frame/60
+        elif previous is not None:
+            # A stalled render should slow playback instead of skipping poses.
+            t += min(now-previous, 1/30)
+        previous = now
         paths = pose(t, radius, end)
         for name, (positions, axes) in paths.items():
             for op, p, axis in zip(ops[name], positions, axes):
-                rotation = Gf.Rotation(Gf.Vec3d(0,0,1), Gf.Vec3d(*axis))
+                # Bend from the root frame to avoid a twist flip near -Z.
+                root_axis = Gf.Vec3d(*axes[0])
+                rotation = Gf.Rotation(Gf.Vec3d(0,0,1), root_axis) * Gf.Rotation(root_axis, Gf.Vec3d(*axis))
                 op.Set(Gf.Matrix4d(1).SetRotate(rotation).SetTranslateOnly(Gf.Vec3d(*p)))
-        focus = np.array([STEP*max(t-2,0)/12, 0., .09])
+        walking = max(t-2,0)
+        focus = np.array([STEP*walking/12*smooth(walking/1.5), 0., .09])
         set_camera_view(eye=focus+np.array([.65,-.85,.48]), target=focus)
         app.update()
-        if start is None:
-            start = time.monotonic()
         frame += 1
     print(f"Reference frames: {frame}", flush=True)

@@ -29,17 +29,20 @@
 \contentsline {subsection}{\numberline {13.5}Dynamic crawl experiment, December 18, 2026}{21}{subsection.13.5}%
 \contentsline {subsection}{\numberline {13.6}Standalone reference tracking experiment}{22}{subsection.13.6}%
 \contentsline {paragraph}{Continuous balance correction.}{22}{section*.2}%
-\contentsline {paragraph}{Standing vibration experiment, December 22, 2026.}{22}{section*.3}%
+\contentsline {paragraph}{Standing vibration experiment, December 22, 2026.}{23}{section*.3}%
 \contentsline {paragraph}{Load-bearing stance, December 22, 2026.}{23}{section*.4}%
 \contentsline {paragraph}{Four-foot transfer experiment.}{23}{section*.5}%
-\contentsline {section}{\numberline {14}Known limitations and rejected approaches}{23}{section.14}%
-\contentsline {section}{\numberline {15}Reproducible operation and asset handling}{24}{section.15}%
-\contentsline {subsection}{\numberline {15.1}Environment}{24}{subsection.15.1}%
-\contentsline {subsection}{\numberline {15.2}RViz and safe operation}{25}{subsection.15.2}%
-\contentsline {subsection}{\numberline {15.3}USD generation, portability, and version control}{25}{subsection.15.3}%
-\contentsline {section}{\numberline {16}Recommended next research experiments}{26}{section.16}%
-\contentsline {section}{\numberline {17}Conclusion}{26}{section.17}%
-\contentsline {subsection}{\numberline {17.1}Research progress presentation}{27}{subsection.17.1}%
-\contentsline {section}{\numberline {A}Active file map}{28}{appendix.A}%
-\contentsline {section}{\numberline {B}Retained numerical excerpts}{29}{appendix.B}%
-\contentsline {section}{\numberline {C}Suggested experiment-record template}{30}{appendix.C}%
+\contentsline {paragraph}{Reference-distance transfer.}{23}{section*.6}%
+\contentsline {paragraph}{Single front-right step.}{24}{section*.7}%
+\contentsline {paragraph}{Post-step equilibrium.}{24}{section*.8}%
+\contentsline {section}{\numberline {14}Known limitations and rejected approaches}{25}{section.14}%
+\contentsline {section}{\numberline {15}Reproducible operation and asset handling}{26}{section.15}%
+\contentsline {subsection}{\numberline {15.1}Environment}{26}{subsection.15.1}%
+\contentsline {subsection}{\numberline {15.2}RViz and safe operation}{27}{subsection.15.2}%
+\contentsline {subsection}{\numberline {15.3}USD generation, portability, and version control}{27}{subsection.15.3}%
+\contentsline {section}{\numberline {16}Recommended next research experiments}{27}{section.16}%
+\contentsline {section}{\numberline {17}Conclusion}{28}{section.17}%
+\contentsline {subsection}{\numberline {17.1}Research progress presentation}{28}{subsection.17.1}%
+\contentsline {section}{\numberline {A}Active file map}{29}{appendix.A}%
+\contentsline {section}{\numberline {B}Retained numerical excerpts}{30}{appendix.B}%
+\contentsline {section}{\numberline {C}Suggested experiment-record template}{31}{appendix.C}%

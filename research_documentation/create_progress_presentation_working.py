@@ -669,7 +669,7 @@ def build_deck(document, context):
     page = deck.new_slide("Video reference crawl", "kinematics")
     deck.bullet_list(page, [
         "Godage et al. (2012), Figs. 6 and 8 inspired the standing and walking sequence.",
-        "After a two-second rise, the body shifts toward three planted tips.",
+        "After a two-second rise, weight shifts blend across three-second swings.",
         "Rear left, front left, rear right and front right each advance 32 mm.",
         "The selected 18 mm lift and 12 s cycle are design settings.",
         "Variable-length circular arcs prescribe all disc poses in Isaac Sim.",
@@ -723,11 +723,22 @@ def build_deck(document, context):
     deck.bullet_list(page, [
         "Front-left, rear-left and rear-right feet define the target triangle.",
         "The front-right foot stays loaded throughout the trial.",
-        "From 12 to 24 s, signed COG margin changed from −1.78 to +4.10 mm.",
-        "Hold began at 14.8 s. A longer GUI run entered abort at 27.1 s.",
+        "Reference body travel was 25.04 mm. COG travel reached 25.28 mm at 45 s.",
+        "Hold continued from 19.07 to 45 s. Final margin was +19.02 mm.",
         "The cyan triangle follows three distal disc centers in 3D at 60 Hz.",
-        "COG moved 7.11 mm rearward. Final maximum foot drift was 1.24 mm.",
-        "Balance after lifting the front-right leg remains untested.",
+        "Front-right drift reached 19.56 mm at 45 s under a 20 mm limit.",
+        "The next trial adds one front-right step after the transfer.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
+    page = deck.new_slide("One front-right step and rebalance", "integration")
+    deck.bullet_list(page, [
+        "Lift began at 19.07 s. Swing required low contact load and 8 mm of rise.",
+        "The foot advanced 14.95 mm from swing onset to confirmed reloading.",
+        "Final displacement from lift onset was 24.7 mm forward and 25.3 mm inward.",
+        "After landing, all four feet defined the support polygon.",
+        "At 37.03 s, clearance was 134.26 mm. Each foot carried 19.7–29.9%.",
+        "The projected COG settled 12.6 mm from its original position.",
+        "One 45 s headless trial. Lateral drift remains a limitation.",
     ], 1.4, 3.1, 29.0, 1.5, 16)
 
     page = deck.new_slide("Next Research Steps", "forward plan")

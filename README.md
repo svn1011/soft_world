@@ -818,6 +818,25 @@ material model.
 
 ### Standalone dynamic reference crawl
 
+#### One front-right step
+
+```bash
+cd ~/soft_world
+source ~/ros2_humble/install/setup.bash
+SOFT_ONE_STEP=1 ~/isaacsim/python.sh scripts/run_dynamic_crawl_working.py
+```
+
+Run this alone. The robot stands, transfers its weight, lifts the
+front-right foot, swings it toward a 32 mm forward target and lowers it.
+After confirmed contact and forward progress, the cyan triangle expands
+to the four-foot footprint. The controller eases out of the transfer and
+accepts a stable resting region within this new footprint. Orange marks
+the original COG for comparison. DONE requires balanced loads, adequate
+edge clearance and speed below 3 mm/s for one second. The sequence runs
+only once. FAILED or ABORT means a guard stopped the sequence.
+
+#### Transfer only
+
 To stand and move the projected COG into the front-left, rear-left and
 rear-right triangle, run this from the ROS-sourced workspace root.
 
@@ -835,8 +854,17 @@ captures the projected COG at transfer onset. Green tracks the live
 projection. The markers overlap before transfer. Only the COG markers are
 elevated for visibility. The stability calculation uses the horizontal projection.
 The transfer target is the 25.04 mm planar body-center displacement in the
-reference model from 11 to 12 seconds, before the front-right swing.
+original calibration model from 11 to 12 seconds, before the front-right swing.
 The physical controller tracks that magnitude with rearward steering.
+HOLD requires one second within 1 mm of the target, with at least
+3.5 mm of clearance inside the triangle and planar speed below 5 mm/s.
+The controller resumes transfer if the error exceeds 1.5 mm or clearance
+drops below 3 mm. It aborts if any foot center moves more than 20 mm,
+the four-foot centroid moves more than 5 mm in the horizontal plane,
+any filtered foot load falls below 0.2 N or COG height drops over 15 mm.
+In a 45 s headless test the COG traveled 25.28 mm and the largest
+final individual foot-center displacement was 19.56 mm. The feet can move
+inward while loaded, so this test does not demonstrate fixed contacts.
 The COG transfer panel reports current versus target distance, peak planar travel and signed
 margin in mm. ABORT indicates a gradual return to neutral steering.
 
@@ -901,7 +929,9 @@ SOFT_REFERENCE_WALK=1 ~/isaacsim/python.sh scripts/soft_quadraped_grounded_worki
 ```
 
 This standalone kinematic preview starts flat, rises in two seconds and repeats
-a 12-second crawl. Three tip centers stay planted while the fourth advances.
+a 12-second crawl. Each foot swings for three seconds while the other
+three tip centers stay planted. The body shifts continuously through
+foot handoffs. The physics controller retains its original calibration.
 No controller is needed. Prescribed USD transforms allow variable disc spacing
 and bypass dynamics. For torque experiments use the usual launch without the flag.
 

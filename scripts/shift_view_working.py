@@ -1,4 +1,4 @@
-"""Visual-only XY overlay for the four-foot transfer experiment."""
+"""Visual-only XY overlay for transfer and single-step experiments."""
 import numpy as np
 from pxr import Gf, UsdGeom
 
@@ -29,8 +29,10 @@ class ShiftView:
                 self.label = ui.Label("Waiting for stance")
 
     def follow_feet(self, tips):
-        """Close the polyline through the three measured world-space tips."""
+        """Close the support polygon through measured world-space tips."""
         points = [Gf.Vec3f(*map(float, p)) for p in tips]
+        if self.edges.GetCurveVertexCountsAttr().Get()[0] != len(points)+1:
+            self.edges.GetCurveVertexCountsAttr().Set([len(points)+1])
         self.edges.GetPointsAttr().Set([*points, points[0]])
 
     def draw(self, phase, t, cog, start, margin):
@@ -43,11 +45,16 @@ class ShiftView:
         delta = (cog[:2]-start[:2])*1000
         self.peak = max(self.peak, float(np.linalg.norm(delta)))
         if self.panel is not None:
+            landed = phase in ("return","done")
+            outline = "Four-foot support" if landed else "FL / RL / RR triangle"
+            progress = (f"Travel from start {np.linalg.norm(delta):.2f} mm"
+                        if landed else
+                        f"Travel {np.linalg.norm(delta):.2f} / {self.target_mm:.2f} mm")
             self.label.text = (
                 f"  {phase.upper()}    {t:.1f} s\n"
                 "  Orange = start    Green = live COG\n"
-                "  Cyan = FL / RL / RR triangle\n"
-                f"  Travel {np.linalg.norm(delta):.2f} / {self.target_mm:.2f} mm\n"
+                f"  Cyan = {outline}\n"
+                f"  {progress}\n"
                 f"  X {delta[0]:+.2f}    Y {delta[1]:+.2f}    Peak {self.peak:.2f}\n"
                 f"  Edge margin {1000*margin:+.2f} mm"
             )
