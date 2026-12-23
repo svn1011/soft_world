@@ -203,6 +203,7 @@ cd ~/soft_world
 ~/isaacsim/python.sh scripts/torque_quadruped_working.py
 
 STANDS THEN WALKS AUTOMATICALLY. NO ROS OR SECOND CONTROLLER.
+GREEN = COG. GOLD = GROUND PROJECTION. CYAN = LOADED FOOT OUTLINE.
 
 STAND ONLY
 ~/isaacsim/python.sh scripts/torque_quadruped_working.py --stand

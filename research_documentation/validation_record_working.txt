@@ -1090,3 +1090,9 @@ zero on selected foot. Peak command 1.047 Nm. Six unit tests passed.
 Trunk delta from 5 to 17 s (+100.6,+2.9) mm. All twelve midpoints showed
 zero selected foot load and three positive support loads. Peak commanded
 hinge torque 0.879 Nm. Seven unit tests passed.
+
+Live support overlay. Headless 17 s run, all 68 rounded WALK records
+matched disc10_walk_trial_working.csv. At 4 Hz from t=5 to 17 s, 35
+three-pad samples and 14 four-pad samples. Minimum sampled triangular
+margin 8.35 mm. Correct swing foot omitted at all 12 midpoints.
+See support_trial_working.csv. Nine unit tests passed. GUI unverified.

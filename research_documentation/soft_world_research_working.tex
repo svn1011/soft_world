@@ -207,7 +207,7 @@ For supporting contacts ordered around a convex polygon, let $\mathbf n_j$ denot
 A positive value means the projection is inside the polygon. This is useful in quasi-static creeping analysis~\cite{mcghee}. Inertial effects, friction limits and rolling contacts also matter during motion.
 
 \sub{What the controller actually checks}
-The active gait is time-driven with joint feedback. It neither measures $d_G$ nor waits for a force threshold before advancing the phase. The logs provide trunk pose and foot $x,z$ coordinates. They lack the other link centers and the foot $y$ coordinates needed to reconstruct the expression above. Trunk sway is therefore reported separately from center-of-gravity motion.
+The active gait is time-driven with joint feedback. A separate display computes the mass center and a geometric estimate of $d_G$ from loaded pad centers. The controller does not use that estimate to advance or delay a step. The original gait CSVs record trunk pose. A separate support trial adds the whole-robot COG and margin.
 
 The program rejects nonfinite efforts. After five seconds it checks trunk height and orientation at 4~Hz. Height below 100~mm or $\sqrt{q_x^2+q_y^2}>0.35$ for the base quaternion triggers a shutdown. This detects large departures from stance but provides no recovery action.
 
@@ -326,6 +326,17 @@ Rear right & $-137.5$ & $-35.4$ & 102.1\\\bottomrule
 \end{center}
 All four feet advanced within 1.5~mm of the trunk's net displacement. The load and height traces support sequential stepping. Measuring how much travel came from stance slip would require contact-point velocities and more frequent sampling.
 
+\topic{Live center of gravity and support footprint}
+The green marker shows the three-dimensional mass center of the 120~g trunk and 48 leg links of 10~g each. The model assigns zero local center-of-mass offset to each link. At 60~Hz, \path{walking_support_working.py} averages the measured link origins using the PhysX masses as weights. A gold line joins this marker to its horizontal projection. Ground graphics sit 3~mm above the floor for visibility.
+
+The cyan outline connects the convex hull of the projected loaded pad centers. A pad enters above 0.10~N and leaves at or below 0.04~N. The two thresholds reduce flicker. Two distinct supports give a line and fewer hide the outline. The margin is undefined without an area. The display excludes other possible contacts during stand-up.
+
+\plotfile{support_margin}{Whole-robot and trunk lateral positions during the 600~g support trial. The lower plot separates three- and four-foot margins at 4~Hz. The large changes reflect a change in the supporting polygon.}
+
+Of 49 samples from 5 through 17~s, 35 showed three loaded pads and 14 showed four. The smallest sampled triangular margin was 8.35~mm. Each of the twelve swing midpoints excluded the planned swing leg. At 17~s, the COG height was 131.86~mm while the trunk center was at 177.1~mm. All 68 logged walking rows matched the previous 600~g run at recorded precision.
+
+The source is \path{support_trial_working.csv}. Pad centers approximate contact locations. A positive sampled margin cannot guarantee dynamic stability between observations.
+
 \topic{Discussion and conclusions}
 \sub{Why the revised gait looks different}
 The segmented model repeatedly lowered and raised the trunk as it entered and left each transfer. The continuous version keeps the nominal working depth constant after the startup blend. It also lets the lateral sway continue while one foot finishes its swing and another starts. The stationary endpoint conditions apply to individual foot trajectories. Other joints can keep moving through the same instant.
@@ -424,7 +435,7 @@ On the stability properties of quadruped creeping gaits.
 \sub{Reading the measurements}
 The archived records contain rounded terminal values. Positions are in millimeters, loads in newtons and time in seconds. Orientations use scalar-first quaternions. Leg indices 0, 1, 2 and 3 correspond to FL, FR, RL and RR. A value of $-1$ denotes a planned stance interval. Foot loads provide the independent contact observation.
 
-The cadence comparison uses the original two continuous trial CSVs. The earlier segmented timing comparison, peak torque and timeline tests rely on the validation record. The theoretical curves in Figures 1 and 2 are generated directly from the planner. Figure 3 compares the original cadence trials. Figures 4--6 use the 600~g trial.
+The earlier segmented timing comparison, peak torque and timeline tests rely on the validation record. Figures 1 and 2 use the planner. Figure 3 compares the original cadence trials. Figures 4--6 use the 600~g trial. Figure 7 adds the support trial.
 
 \sub{Research record}
 This report analyzes previously recorded simulation trials. The archived development report retains the hanging-limb, virtual sensing and three-module experiments. Those separate studies supply historical context and do not contribute observations to the walking comparison.

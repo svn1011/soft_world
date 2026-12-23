@@ -137,3 +137,24 @@ for k,(a,l,title) in enumerate(zip(axes.flat,['RL','FL','RR','FR'],
 fig.supylabel('Pad center height (mm)',fontsize=9)
 fig.supxlabel('Time since walking began (s)',fontsize=9)
 save(fig,'disc10_pads')
+
+support = np.genfromtxt(HERE/'support_trial_working.csv', names=True, delimiter=',',
+                        dtype=None, encoding='utf-8')
+support = support[support['time_s']>=5]
+np.testing.assert_allclose(support['time_s'], current['time_s'])
+fig,axes=plt.subplots(2,1,figsize=(7,3.8),sharex=True,layout='constrained')
+axes[0].plot(t,support['cog_y_mm'],'.-',color=teal,label='Whole-robot COG')
+axes[0].plot(t,current['trunk_y_mm'],'--',color=ink,label='Trunk center')
+axes[0].set(ylabel='Lateral y (mm)',ylim=(-41,54))
+axes[0].legend(ncol=2,loc='upper center',frameon=False,fontsize=8)
+for n,color,marker in [(3,teal,'o'),(4,red,'s')]:
+    mask=np.array([s.count('+')==n-1 for s in support['loaded_feet']])
+    axes[1].scatter(t[mask],support['margin_mm'][mask],color=color,marker=marker,
+                    s=17,label=f'{n} loaded feet')
+axes[1].legend(ncol=2,loc='center',frameon=False)
+axes[1].set(ylabel='Margin (mm)',xlabel='Time since walking began (s)',ylim=(0,150))
+for a in axes:
+    a.set(xlim=(-.12,12.12),xticks=range(13))
+    a.set_axisbelow(True)
+    a.grid(color='#dce6e9',lw=.6)
+save(fig,'support_margin')

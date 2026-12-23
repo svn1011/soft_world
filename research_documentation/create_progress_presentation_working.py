@@ -773,6 +773,16 @@ def build_deck(document, context):
         "All twelve swing midpoints showed zero load on the selected foot.",
     ], 1.4, 3.1, 29.0, 1.5, 16)
 
+    page = deck.new_slide("Live center of gravity and support", "physics")
+    deck.bullet_list(page, [
+        "Green marks the mass center of all 49 links. Gold shows its projection.",
+        "The cyan outline follows loaded pad centers at 60 Hz.",
+        "Each of 12 mid-swing samples excluded the correct foot.",
+        "The smallest sampled three-foot margin was 8.35 mm at 4 Hz logging.",
+        "At 17 s the COG was 131.86 mm high and the trunk was 177.1 mm high.",
+        "The gait runs independently of this geometric display.",
+    ], 1.4, 3.1, 29.0, 1.5, 16)
+
     page = deck.new_slide("Next Research Steps", "forward plan")
     steps = [
         ("01", "Physical gauge selection", "Choose a commercial gauge, substrate, adhesive, and temperature compensation strategy."),

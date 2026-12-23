@@ -1,5 +1,5 @@
 # Fdb version 3
-["pdflatex"] 1798059772 "soft_world_research_working.tex" "soft_world_research_working.pdf" "soft_world_research_working" 1798059773
+["pdflatex"] 1798060493 "soft_world_research_working.tex" "soft_world_research_working.pdf" "soft_world_research_working" 1798060494
   "/etc/texmf/web2c/texmf.cnf" 1789504248 475 c0e671620eb5563b2130f56340a5fde8 ""
   "/usr/share/texlive/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/jknappen/ec/ecrm1095.tfm" 1136768653 3584 929cdff2b7a8c11bd4d49fd68cb0ae70 ""
@@ -146,15 +146,16 @@
   "/usr/share/texmf/web2c/texmf.cnf" 1644012257 39432 7155514e09a3d69036fac785183a21c2 ""
   "/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map" 1789504251 128028 f533b797fba58d231669ea19e894e23e ""
   "/var/lib/texmf/web2c/pdftex/pdflatex.fmt" 1789504252 1405648 5d2a9a602dd2a4ceeeb013cb7365bfdf ""
-  "disc10_pads_working.pdf" 1798059737 22742 9b0f62e128d2749ee4b6318bc9119665 ""
-  "disc10_trunk_working.pdf" 1798059737 16694 c8994f5b92411b2ecd0ea3cd9030584a ""
-  "foot_loads_working.pdf" 1798059737 16143 09affe79ebf1b119723750dc76c3f357 ""
-  "gait_plan_working.pdf" 1798059737 22432 d7ddf3d517adcd0d30ac1b6c8fe0fbac ""
-  "geometry_working.pdf" 1798059737 22908 4dce2ac45f5758b2940e8c60393ded57 ""
-  "soft_world_research_working.aux" 1798059773 3209 c49435021ccbf498dcba08d4b05db46f "pdflatex"
-  "soft_world_research_working.out" 1798059773 3413 243054d368a2a905944f451963642536 "pdflatex"
-  "soft_world_research_working.tex" 1798059772 35403 de5193320849b12ec02b21785935e9cd ""
-  "trunk_motion_working.pdf" 1798059737 15104 7cea0e026efcba557a09cc342f56d09b ""
+  "disc10_pads_working.pdf" 1798060465 22742 4b18d651f97a41b43491afb8d1f0c9a3 ""
+  "disc10_trunk_working.pdf" 1798060465 16694 b7b2cf08165cf0a8b52d85169882e081 ""
+  "foot_loads_working.pdf" 1798060465 16143 51ab4f3e6c3183679fdfc6d377e42fd8 ""
+  "gait_plan_working.pdf" 1798060465 22432 6f3917cb3dad15d3c3ad9deef1c20891 ""
+  "geometry_working.pdf" 1798060465 22908 fca7138a90168a9c48629329afb6ebea ""
+  "soft_world_research_working.aux" 1798060494 3353 1bdf7bb71bad9bf7c7124cbe2f726cc9 "pdflatex"
+  "soft_world_research_working.out" 1798060494 3696 04f5331e643150c3c2511c947c35f965 "pdflatex"
+  "soft_world_research_working.tex" 1798060488 36828 abf1385c527fcff324d99bf15449762a ""
+  "support_margin_working.pdf" 1798060466 17642 b03d9b4bd1922e63b57d7cae078d5f2d ""
+  "trunk_motion_working.pdf" 1798060465 15104 0f9379eba38715e800b5b947aea8dd29 ""
   (generated)
   "soft_world_research_working.aux"
   "soft_world_research_working.log"

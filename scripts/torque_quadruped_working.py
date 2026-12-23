@@ -16,6 +16,7 @@ from isaacsim.core.api import World
 from isaacsim.core.prims import Articulation, RigidPrim
 from isaacsim.core.utils.viewports import set_camera_view
 from pxr import Gf, UsdGeom, UsdPhysics, PhysxSchema
+from walking_support_working import SupportView
 
 ROOT = "/World/Walker"
 HZ = 480
@@ -143,6 +144,7 @@ def run():
     feet = world.scene.add(RigidPrim(ROOT+"/Foot.*",name="pads",track_contact_forces=True,
                                     reset_xform_properties=False))
     world.reset()
+    support = SupportView(world.stage, robot, feet)
     print(f"PhysX total mass (kg) {robot.get_body_masses().sum():.3f}",flush=True)
     ip, it = (np.array([robot.dof_names.index(n) for n in names]) for names in (phi,theta))
     print("DOFS",robot.num_dof,feet.prim_paths,flush=True)
@@ -161,6 +163,7 @@ def run():
         if stopped:
             # Stop destroys the physics views and resets the free base to the floor.
             world.reset()
+            support.reset()
             tick = 0
             peak = 0.
             print("Timeline restarted. Standing up from the initial pose.", flush=True)
@@ -180,6 +183,8 @@ def run():
         robot.set_joint_efforts(effort.astype(np.float32),joint_indices=ip)
         world.step(render=False)
         tick += 1
+        if tick%8==0:
+            support.update(1/HZ, tick/HZ, tick%120==0)
         if tick%120==0:
             p,r = robot.get_world_poses()
             f = feet.get_net_contact_forces(dt=1/HZ)[:,2]

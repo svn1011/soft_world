@@ -846,6 +846,12 @@ level. Each foot uses a 15 mm radius hemispherical pad with a flat base
 at the red disc and a rounded ground-facing surface when standing.
 PhysX uses the convex hull of that mesh. Self-collision is disabled.
 
+The green sphere tracks the whole robot's center of gravity. The gold line
+and dot show its projection on the floor. Cyan connects the centers of
+loaded feet at 60 Hz. Expect a triangle during swing and a four-sided
+outline when all four pads carry weight. The SUPPORT log reports the COG,
+loaded feet and signed edge margin in mm. Positive means inside the outline.
+
 The WALK log reports time, swing index, trunk position, orientation,
 vertical pad loads, pad heights and forward coordinates. Leg indices
 0 to 3 mean front left, front right, rear left and rear right. A swing
