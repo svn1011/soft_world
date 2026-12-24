@@ -1096,3 +1096,10 @@ matched disc10_walk_trial_working.csv. At 4 Hz from t=5 to 17 s, 35
 three-pad samples and 14 four-pad samples. Minimum sampled triangular
 margin 8.35 mm. Correct swing foot omitted at all 12 midpoints.
 See support_trial_working.csv. Nine unit tests passed. GUI unverified.
+
+October 21 pressure handoff. Headless Isaac Sim, 600 g model.
+17 s each, 1020 COG samples per mode. From 5 to 17 s the COG advanced
+100.18 mm with pressure assistance and 100.69 mm with direct feedback.
+4080 pressure rows, no chamber clipping. Fixed 0/150/150 kPa per leg
+gave 1.320 rad before 6 s with shape feedback. Thirteen tests passed.
+No comparison against a MATLAB runtime or physical measurements.

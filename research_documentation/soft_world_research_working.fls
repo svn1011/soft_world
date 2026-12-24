@@ -792,6 +792,11 @@ INPUT ./support_margin_working.pdf
 INPUT support_margin_working.pdf
 INPUT ./support_margin_working.pdf
 INPUT ./support_margin_working.pdf
+INPUT ./cog_path_working.pdf
+INPUT ./cog_path_working.pdf
+INPUT cog_path_working.pdf
+INPUT ./cog_path_working.pdf
+INPUT ./cog_path_working.pdf
 INPUT /usr/share/texmf/fonts/tfm/public/lm/ec-lmtt10.tfm
 INPUT /usr/share/texmf/fonts/tfm/public/lm/ec-lmri10.tfm
 INPUT soft_world_research_working.aux

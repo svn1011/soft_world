@@ -783,6 +783,16 @@ def build_deck(document, context):
         "The gait runs independently of this geometric display.",
     ], 1.4, 3.1, 29.0, 1.5, 16)
 
+    page = deck.new_slide("Pressure-assisted walking", "physics")
+    deck.image(page, ROOT / "cog_path_working.png", 1., 2.5, 22., 12.)
+    deck.bullet_list(page, [
+        "Three pressures per leg generate a bending moment.",
+        "Shape feedback and gravity compensation remain active.",
+        "Three cycles moved the COG 100.2 mm forward.",
+        "Removing mean travel reveals a figure eight.",
+        "Hardware calibration is pending.",
+    ], 23.6, 3., 8.7, 2.55, 14)
+
     page = deck.new_slide("Next Research Steps", "forward plan")
     steps = [
         ("01", "Physical gauge selection", "Choose a commercial gauge, substrate, adhesive, and temperature compensation strategy."),

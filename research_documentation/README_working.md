@@ -16,7 +16,7 @@ cd research_documentation
 latexmk -pdf -interaction=nonstopmode -halt-on-error soft_world_research_working.tex
 ```
 
-For Overleaf, import `walking_overleaf_working.zip` or upload the source and seven figure PDFs together
+For Overleaf, import `walking_overleaf_working.zip` or upload the source and eight figure PDFs together
 at the project root. Select soft_world_research_working.tex as the main
 document and compile with pdfLaTeX. The bibliography is embedded.
 
@@ -27,6 +27,7 @@ document and compile with pdfLaTeX. The bibliography is embedded.
 - disc10_trunk_working.pdf
 - disc10_pads_working.pdf
 - support_margin_working.pdf
+- cog_path_working.pdf
 
 ## Verify the analysis
 
@@ -50,3 +51,21 @@ for the peak torque and historical tests.
 The [previous report](archive_working/soft_world_research_working.pdf)
 and its LaTeX source retain the hanging-limb, virtual strain sensing,
 three-module trajectory and earlier quadruped studies.
+
+## Pressure-assisted gait and mass center
+
+Rebuild the measured plots from this directory with
+
+```bash
+python3 plot_cog_working.py pneumatic_cog_working.csv cog_path_working
+python3 plot_cog_working.py baseline_cog_working.csv baseline_path_working
+```
+
+The 60 Hz COG files contain post-step world coordinates in mm.
+The compressed CSV in `pneumatic_trace_working.csv.gz` records pre-step
+commands and measurements at the indicated simulation times. Join on
+trial and time, allowing for floating-point rounding. Angles are radians,
+pressures are Pa, and moments are N m. The clipped flag covers chamber
+pressures. Compare theta_cmd with the side-adjusted axis_target for steering
+limits. Net moments use local downward-positive signs. Applied efforts use
+PhysX joint signs after saturation and exclude drive damping.

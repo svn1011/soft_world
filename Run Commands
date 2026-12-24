@@ -213,6 +213,22 @@ THREE CYCLES WITHOUT A WINDOW
 
 //////////////////////////////////////////////////////////////////////////
 
+WORKING - PRESSURE ASSISTED PHYSX WALK - ONE TERMINAL
+
+cd ~/soft_world
+~/isaacsim/python.sh scripts/torque_quadruped_working.py --pneumatic
+
+RECORD THREE CYCLES AND PLOT COG - USE NEW CSV NAMES EACH RUN
+~/isaacsim/python.sh scripts/torque_quadruped_working.py --pneumatic --seconds 17 --pressure-csv air_working.csv --cog-csv cog_working.csv
+python3 research_documentation/plot_cog_working.py cog_working.csv walk_path_working
+
+FIXED PRESSURES IN KPA - FL FR RL RR - THREE VALUES EACH - NO WALK
+~/isaacsim/python.sh scripts/torque_quadruped_working.py --pressures-kpa 0 150 150 0 150 150 0 150 150 0 150 150
+
+ADD --no-shape-feedback TO FIXED PRESSURES TO REMOVE ACTIVE BEND TRACKING.
+
+//////////////////////////////////////////////////////////////////////////
+
 WORKING - CONTINUOUS REFERENCE WALK - ONE TERMINAL - KINEMATIC ONLY
 
 cd ~/soft_world

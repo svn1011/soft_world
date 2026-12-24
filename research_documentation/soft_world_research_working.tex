@@ -337,6 +337,74 @@ Of 49 samples from 5 through 17~s, 35 showed three loaded pads and 14 showed fou
 
 The source is \path{support_trial_working.csv}. Pad centers approximate contact locations. A positive sampled margin cannot guarantee dynamic stability between observations.
 
+\topic{From chamber pressures to joint efforts}
+\sub{Source model}
+The supplied October 21, 2026 handoff (\texttt{pressure\_to\_torque\_reference.m},
+Simscape chart 36) specifies three parallel actuators. For pressures in Pa,
+area $A=\pi(0.013/2)^2$ in square metres and offset $r=0.013$ m, the bending moments are
+\[
+ M_x=Ar\tfrac{\sqrt{3}}{2}(p_2-p_3),\qquad
+ M_y=Ar[(p_2+p_3)/2-p_1].
+\]
+The resultant gives $\theta_c=\operatorname{atan2}(-M_x,M_y)$ and
+$\phi_r=\sqrt{M_x^2+M_y^2}/K_p$, using the provisional
+$K_p=0.19223750$ N\,m/rad. Equal pressure adds no bending moment.
+The model omits axial force. Direction follows the nearest angular branch and
+holds below $10^{-8}$ N\,m. The reference implementation projects the moment
+and scalar controller correction through the tip Jacobian, selecting the first
+bend joint of each of 29 intervals and compensating downstream weight.
+
+\sub{Adaptation to the walking robot}
+Each 12-disc leg has one steering drive and 11 parallel hinges. The gait
+planner requests a moment of magnitude $K_p\sum_i q_i^*$ in the planned plane.
+The minimum-norm inverse of the pressure matrix gives three pressures.
+Subtracting their minimum preserves the moment and sets one chamber to zero.
+Each channel is then bounded to 0--350 kPa. Fixed inputs bypass this planner.
+In local downward-positive coordinates the simulated effort is
+\[
+ u_i=-M_x\sin\theta_m+M_y\cos\theta_m-11K_p q_i
+       +80(w_i\phi_r-q_i)+g_i .
+\]
+Here $\theta_m$ is measured steering, replaced by $\theta_c$ when
+$|\sum_i q_i|<10^{-6}$ rad. The steering target is limited to $\pm65^\circ$.
+The weights $w_i$ are normalized planned bends, or $1/11$ for fixed pressure.
+The series springs supply passive resistance. The term $g_i$ opposes the
+moment of downstream 10 g discs using trunk attitude and measured bends.
+Mirrored joint signs and a $\pm1.5$ N\,m limit precede PhysX integration.
+
+The per-hinge feedback and existing drive damping help maintain the gait.
+Three pressures alone cannot independently impose eleven hinge angles.
+The adaptation assumes instantaneous chamber pressures. Valve flow, tubing
+delay, hysteresis and the physical stiffness still require bench measurements.
+
+\topic{Measured center of gravity during pneumatic walking}
+\plotfile{cog_path}{The 49-link mass center sampled at 60 Hz over three four-second cycles.
+The black dot marks walking onset. Both panels use equal spatial scales on their axes.}
+For the horizontal mass center $\mathbf c(t)$, the left panel shows
+$\mathbf d(t)=\mathbf c(t)-\mathbf c(5)$ in millimetres. The right panel removes
+only mean translation over the observation window,
+\[
+ \mathbf s(t)=\mathbf d(t)-\frac{t-5}{12}\mathbf d(17).
+\]
+This operation forces the two endpoints to coincide. The repeated interior
+crossings and lobes are features of the measured motion. No figure-eight
+trajectory was fitted. Forward and lateral peak-to-peak excursions after
+detrending were 13.32 and 55.87 mm.
+
+\sub{Simulation checks}
+From 5 to 17 s, the pressure-assisted run advanced 100.18 mm with 2.73 mm
+lateral drift. Direct torque feedback gave 100.69 and 2.80 mm respectively.
+No pressure channel clipped in the 4,080 logged leg samples. The comparison
+covers one run per mode with shared shape feedback. It cannot establish
+hardware accuracy or pressure-only walking.
+
+In a separate fixed-input run, each leg received $(0,150,150)$ kPa over
+3.5 s. The predicted moment was 0.25883 N\,m and the unloaded reference
+was 1.3464 rad. All four measured bends were approximately 1.320 rad at
+the last sample before 6 s with feedback active. Analytical checks covered
+the example, mirror signs and straight-chain gravity. Direct MATLAB output
+comparison remains pending.
+
 \topic{Discussion and conclusions}
 \sub{Why the revised gait looks different}
 The segmented model repeatedly lowered and raised the trunk as it entered and left each transfer. The continuous version keeps the nominal working depth constant after the startup blend. It also lets the lateral sway continue while one foot finishes its swing and another starts. The stationary endpoint conditions apply to individual foot trajectories. Other joints can keep moving through the same instant.

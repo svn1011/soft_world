@@ -93,3 +93,4 @@ class SupportView:
             active = [name for name,on in zip(self.labels,self.loaded) if on]
             print("SUPPORT",t,"COG_mm",(1000*cog).round(2),"feet",','.join(active),
                   "margin_mm",None if margin is None else round(1000*margin,2),flush=True)
+        return cog

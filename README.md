@@ -832,6 +832,34 @@ to hold stance, or `--headless --seconds 17` to test three walking cycles.
 Pause then Play resumes the current step. Stop then Play resets the
 physics views and starts a fresh stand-up sequence in the same window.
 
+**Pressure-assisted walking and COG tracking**
+
+The default remains direct torque feedback. To use the October 2026 pressure
+handoff and record three cycles, choose fresh CSV names and run
+
+```bash
+~/isaacsim/python.sh scripts/torque_quadruped_working.py --pneumatic --seconds 17 --pressure-csv air_working.csv --cog-csv cog_working.csv
+python3 research_documentation/plot_cog_working.py cog_working.csv walk_path_working
+```
+
+The plotter uses NumPy and Matplotlib. It saves PNG and PDF files after
+the run, using complete cycles from 5 s onward. Use `--trial 2` after a
+Stop and Play restart. [View the recorded path and figure eight](research_documentation/cog_path_working.png).
+
+For a fixed pressure test, supply four triplets in kPa in front-left,
+front-right, rear-left, rear-right order. Each triplet follows chamber order
+P1, P2, P3. This replaces the walking sequence with a 3.5 s ramp and hold.
+
+```bash
+~/isaacsim/python.sh scripts/torque_quadruped_working.py --pressures-kpa 0 150 150 0 150 150 0 150 150 0 150 150
+```
+
+Simulation inputs are limited to 0–350 kPa and steering to ±65°. These are
+simulation settings only. Fixed tests accept `--no-shape-feedback` to remove
+active bend tracking while retaining steering, gravity compensation, damping
+and passive stiffness. The robot may lose stance. Automatic walking relies
+on per-hinge shape feedback. Pressure dynamics and hardware calibration remain open.
+
 Each of the 60 discs contributes 10 g. The rigid trunk and each leg
 weigh 120 g apiece, for a simulated total of 600 g. The foot pads do
 not add separate mass. The controller prints the PhysX mass at startup.
