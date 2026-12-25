@@ -398,12 +398,69 @@ No pressure channel clipped in the 4,080 logged leg samples. The comparison
 covers one run per mode with shared shape feedback. It cannot establish
 hardware accuracy or pressure-only walking.
 
+\sub{Live monitoring}
+A separate window displays the three bounded pressure commands per leg
+in kPa over ten seconds of simulation time. The display samples commands
+at 60 Hz and can skip samples when busy. Pausing freezes the time axis.
+A new trial clears the traces. These values describe controller output.
+Actual chamber pressures would require independent transducers.
+
 In a separate fixed-input run, each leg received $(0,150,150)$ kPa over
 3.5 s. The predicted moment was 0.25883 N\,m and the unloaded reference
 was 1.3464 rad. All four measured bends were approximately 1.320 rad at
 the last sample before 6 s with feedback active. Analytical checks covered
 the example, mirror signs and straight-chain gravity. Direct MATLAB output
 comparison remains pending.
+
+\topic{Chamber commands during stand-up and walking}
+\plotfile{chamber_commands}{All twelve pressure commands sampled at 60 Hz. Blue shading marks the rise, beige marks the standing hold, and the unshaded interval covers three walking cycles. The dashed P3 trace coincides with P2 during stand-up.}
+
+\sub{From a flat pose to standing}
+All four legs started at zero pressure. P2 and P3 rose together to
+175.00 kPa by 3.5 s and held until 5 s. Equal P2 and P3 made $M_x=0$.
+With P1 at zero, $M_y=Ar(175{,}000)$ gave a nominal bending moment of
+0.302 N\,m per leg. This automatic standing command differs from the
+separate 150 kPa fixed-input test.
+
+\sub{Walking ranges from 5 to 17 s}
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Leg & P1 (kPa) & P2 (kPa) & P3 (kPa) \\
+\midrule
+Front left & 0 & 135.58--231.51 & 143.82--219.31 \\
+Front right & 0 & 147.87--231.51 & 123.99--219.31 \\
+Rear left & 0 & 147.87--231.51 & 123.99--219.31 \\
+Rear right & 0 & 135.58--231.51 & 143.82--219.31 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The largest sampled command was 231.51 kPa. The allocation subtracts
+the smallest common pressure from each triplet. P1 remained the minimum
+throughout this particular gait. Other bending directions can activate P1.
+
+\topic{Pressure and bending through one stride}
+\plotfile{pressure_cycle}{The second complete cycle, from 9 to 13 s. Labels above the chart identify the scheduled swing leg in each one-second interval. The curves identify individual legs. Some traces overlap. Shading separates adjacent steps.}
+
+\sub{Reading the two panels}
+The upper panel shows the pressure difference that sets the signed
+$M_x$ component. Across all four legs it ranged from $-13.32$ to
+$30.09$ kPa. At 10 s, for example, the front-left and rear-left legs
+had opposite signs of $P_2-P_3$. A single pressure magnitude would hide
+that difference in bending direction.
+
+The lower panel shows $\sqrt{M_x^2+M_y^2}$ from the logged moment
+components. The pressure contribution ranged from 0.238 to 0.388 N\,m.
+A zero crossing in the upper panel can coincide with a substantial
+moment because $M_y$ depends on the chamber average relative to P1.
+
+\sub{What the simulated commands establish}
+The two panels describe the requested chamber pressures and the moments
+predicted by the handoff equations. Net hinge effort also includes spring,
+feedback and gravity terms. A hardware comparison would require synchronized
+pressure and bend measurements to estimate delay and tracking error.
+The swing labels follow the planner schedule. Contact forces are needed
+to determine actual lift-off and touchdown times.
 
 \topic{Discussion and conclusions}
 \sub{Why the revised gait looks different}
@@ -412,7 +469,7 @@ The segmented model repeatedly lowered and raised the trunk as it entered and le
 The earlier validation record reports a sampled trunk-height range of 16.8~mm for segmented timing and 1.7~mm for the slower continuous gait over seconds 8--17. Both used hemispherical pads. Timing and depth changed together, so this comparison cannot isolate the contribution of either change. The faster trial adds a separate observation of 1.6~mm range over seconds 9--17.
 
 \sub{Limits on interpretation}
-\textbf{Mechanical fidelity.} The controller discretizes a limb into rigid discs with rotational compliance. The model omits skin contact, pressure, hysteresis, internal fluid flow and self-collision. Its feedback gain is a controller setting, not a measured elastic modulus.
+\textbf{Mechanical fidelity.} The controller discretizes a limb into rigid discs with rotational compliance. The pneumatic model maps pressure commands directly to moments. It omits skin contact, chamber filling dynamics, hysteresis, internal fluid flow and self-collision. Its feedback gain is a controller setting, not a measured elastic modulus.
 
 \textbf{Balance and repeatability.} The planner assumes the floor remains level and the intended supports remain available. Twelve midpoint checks leave intervals of contact unobserved. A small net drift does not imply a small instantaneous sway. There are no independent replicates from which to estimate a confidence interval.
 

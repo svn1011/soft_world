@@ -218,6 +218,10 @@ WORKING - PRESSURE ASSISTED PHYSX WALK - ONE TERMINAL
 cd ~/soft_world
 ~/isaacsim/python.sh scripts/torque_quadruped_working.py --pneumatic
 
+LIVE PRESSURE WINDOW OPENS AUTOMATICALLY - FOUR LEGS, P1 P2 P3 IN KPA
+TO RUN WITHOUT THE PLOT
+~/isaacsim/python.sh scripts/torque_quadruped_working.py --pneumatic --no-pressure-plot
+
 RECORD THREE CYCLES AND PLOT COG - USE NEW CSV NAMES EACH RUN
 ~/isaacsim/python.sh scripts/torque_quadruped_working.py --pneumatic --seconds 17 --pressure-csv air_working.csv --cog-csv cog_working.csv
 python3 research_documentation/plot_cog_working.py cog_working.csv walk_path_working

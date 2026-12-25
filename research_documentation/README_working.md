@@ -16,7 +16,7 @@ cd research_documentation
 latexmk -pdf -interaction=nonstopmode -halt-on-error soft_world_research_working.tex
 ```
 
-For Overleaf, import `walking_overleaf_working.zip` or upload the source and eight figure PDFs together
+For Overleaf, import `walking_overleaf_working.zip` or upload the source and ten figure PDFs together
 at the project root. Select soft_world_research_working.tex as the main
 document and compile with pdfLaTeX. The bibliography is embedded.
 
@@ -28,6 +28,8 @@ document and compile with pdfLaTeX. The bibliography is embedded.
 - disc10_pads_working.pdf
 - support_margin_working.pdf
 - cog_path_working.pdf
+- chamber_commands_working.pdf
+- pressure_cycle_working.pdf
 
 ## Verify the analysis
 
@@ -57,6 +59,7 @@ three-module trajectory and earlier quadruped studies.
 Rebuild the measured plots from this directory with
 
 ```bash
+python3 plot_pneumatics_working.py
 python3 plot_cog_working.py pneumatic_cog_working.csv cog_path_working
 python3 plot_cog_working.py baseline_cog_working.csv baseline_path_working
 ```

@@ -834,6 +834,14 @@ physics views and starts a fresh stand-up sequence in the same window.
 
 **Pressure-assisted walking and COG tracking**
 
+Run `~/isaacsim/python.sh scripts/torque_quadruped_working.py --pneumatic`
+to open Isaac Sim and a separate pressure window. Each leg has three
+command traces in kPa over the last ten simulation seconds. Pause freezes
+the traces and Stop then Play starts a new history. Closing the plot leaves
+the robot running. The window uses Ubuntu's `python3-tk` and also opens
+for fixed pressures. Use `--no-pressure-plot` to hide it. Headless runs
+skip it automatically.
+
 The default remains direct torque feedback. To use the October 2026 pressure
 handoff and record three cycles, choose fresh CSV names and run
 

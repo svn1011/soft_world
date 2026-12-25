@@ -15,6 +15,7 @@ parser.add_argument("--cog-csv", help="new CSV path for the measured mass center
 parser.add_argument("--pneumatic", action="store_true", help="walk using three pressures per leg")
 parser.add_argument("--pressures-kpa", type=float, nargs=12, metavar="KPA",
                     help="fixed FL FR RL RR pressure triplets with a 3.5 second ramp")
+parser.add_argument("--no-pressure-plot", action="store_true", help="disable the live pressure window")
 parser.add_argument("--pressure-csv", help="new 60 Hz pressure and torque trace")
 parser.add_argument("--no-shape-feedback", action="store_true",
                     help="fixed-pressure experiment without the joint tracking correction")
@@ -153,7 +154,7 @@ def build(stage):
     return phi, theta
 
 
-def run(cog_file, pressure_file):
+def run(cog_file, pressure_file, plot):
     world = World(stage_units_in_meters=1.,physics_dt=1/HZ,rendering_dt=1/60)
     world.scene.add_default_ground_plane(static_friction=1.3,dynamic_friction=1.,restitution=0.)
     phi, theta = build(world.stage)
@@ -228,6 +229,8 @@ def run(cog_file, pressure_file):
             if state.clipped.any() and not clipped:
                 print("Pressure limited to 0..350 kPa",flush=True)
             clipped = state.clipped.any()
+            if plot and tick%8==0:
+                plot.send(trial, tick/HZ, state.pa)
             if pressure_file and tick%8==0:
                 for i,leg in enumerate(("FL","FR","RL","RR")):
                     writer.writerow([trial,tick/HZ,leg,*state.pa[i],int(state.clipped[i].any()),
@@ -264,7 +267,15 @@ def run(cog_file, pressure_file):
 try:
     from contextlib import ExitStack
     with ExitStack() as files:
+        plot = None
+        if args.pneumatic and not args.headless and not args.no_pressure_plot:
+            from live_pressure_working import PressureWindow
+            try:
+                plot = PressureWindow()
+                files.callback(plot.close)
+            except OSError as exc:
+                print("Live pressure window unavailable", exc, flush=True)
         run(files.enter_context(open(args.cog_csv,"x")) if args.cog_csv else None,
-            files.enter_context(open(args.pressure_csv,"x",newline="")) if args.pressure_csv else None)
+            files.enter_context(open(args.pressure_csv,"x",newline="")) if args.pressure_csv else None, plot)
 finally:
     app.close()
